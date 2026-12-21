@@ -3,162 +3,166 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <meta name="theme-color" content="#07111f">
-  <meta name="description" content="JARVIS 9.0 - Assistente pessoal">
+  <meta name="description" content="JARVIS 10.0 - Assistente pessoal inteligente">
+
+  <title>JARVIS 10.0</title>
+
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
-  <title>JARVIS 9.0</title>
 </head>
 
 <body>
-<main class="app">
 
-  <header class="top">
-    <div class="orb"><span></span></div>
-
-    <div class="identity">
-      <p class="eyebrow">SISTEMA PESSOAL</p>
-      <h1>J.A.R.V.I.S.</h1>
-      <p class="status">
-        <i></i>
-        <span id="status">Inicializando sistemas...</span>
-      </p>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-orb"></div>
+      <div>
+        <h1>JARVIS</h1>
+        <span>ASSISTENTE PESSOAL 10.0</span>
+      </div>
     </div>
 
-    <button id="install" class="install hidden" type="button">
-      Instalar
-    </button>
+    <div class="header-actions">
+      <span id="status" class="status">Inicializando...</span>
+      <button id="install" class="install-button" hidden>
+        Instalar
+      </button>
+    </div>
   </header>
 
-  <section class="hero">
-    <div class="ring">
-      <div class="core">J</div>
-    </div>
+  <main class="container">
 
-    <p class="hero-title">À sua disposição.</p>
-    <p class="hero-sub">Assistente pessoal • Português (Brasil)</p>
-    <p id="clock" class="hero-sub">--:--:--</p>
-  </section>
+    <section class="hero">
+      <div class="hero-ring">
+        <div class="hero-core">
+          <span>J</span>
+        </div>
+      </div>
 
-  <section class="dashboard">
-    <h2>Central de controle</h2>
+      <h2>Sistemas inteligentes</h2>
+      <p id="clock">00:00:00</p>
+      <p class="hero-description">
+        À sua disposição. Como posso ajudar?
+      </p>
+    </section>
 
-    <div class="dashboard-grid">
+    <section class="dashboard">
       <article class="dashboard-card">
-        <span class="card-icon">⚙️</span>
-        <p class="card-label">Sistema</p>
-        <strong id="systemState">Operacional</strong>
+        <span>Sistema</span>
+        <strong id="systemState">Inicializando</strong>
       </article>
 
       <article class="dashboard-card">
-        <span class="card-icon">🌐</span>
-        <p class="card-label">Conexão</p>
-        <strong id="connectionState">Verificando...</strong>
+        <span>Conexão</span>
+        <strong id="connectionState">Verificando</strong>
       </article>
 
       <article class="dashboard-card">
-        <span class="card-icon">🧠</span>
-        <p class="card-label">Memória</p>
+        <span>Memória</span>
         <strong id="memoryState">Ativa</strong>
       </article>
 
       <article class="dashboard-card">
-        <span class="card-icon">🔊</span>
-        <p class="card-label">Voz</p>
+        <span>Voz</span>
         <strong id="voiceState">Disponível</strong>
       </article>
-    </div>
+    </section>
 
-    <p class="version">JARVIS EVOLUTION • VERSÃO 9.0</p>
-  </section>
+    <section class="command-center">
+      <div class="section-heading">
+        <div>
+          <h2>Central de comandos</h2>
+          <p>Crie suas próprias instruções para o JARVIS.</p>
+        </div>
 
-  <!-- CENTRAL DE COMANDOS -->
-  <section class="command-center" aria-label="Central de comandos">
-    <div class="chat-heading">
-      <h2>Central de comandos</h2>
-      <span class="live-indicator">PERSONALIZÁVEL</span>
-    </div>
-
-    <p class="hint">
-      Cadastre comandos personalizados para o JARVIS executar.
-    </p>
-
-    <form id="commandForm" class="command-form">
-      <label for="commandTrigger">Quando eu disser:</label>
-      <input
-        id="commandTrigger"
-        type="text"
-        maxlength="100"
-        placeholder="Ex.: iniciar estudos"
-        autocomplete="off"
-        required>
-
-      <label for="commandResponse">O JARVIS deverá responder:</label>
-      <textarea
-        id="commandResponse"
-        maxlength="500"
-        rows="3"
-        placeholder="Ex.: Modo de estudos ativado!"
-        required></textarea>
-
-      <button id="saveCommand" class="send" type="submit">
-        Salvar comando
-      </button>
-    </form>
-
-    <div class="command-list-area">
-      <h3>Meus comandos</h3>
-      <p id="commandCount" class="hint">Carregando comandos...</p>
-
-      <div id="commandList" class="command-list" aria-live="polite">
-        <p class="hint">Os comandos cadastrados aparecerão aqui.</p>
+        <span id="commandCount">0 comandos</span>
       </div>
-    </div>
-  </section>
 
-  <!-- CONVERSA -->
-  <section class="chat" aria-label="Conversa">
-    <div class="chat-heading">
-      <h2>Assistente</h2>
-      <span class="live-indicator">ONLINE</span>
-    </div>
+      <form id="commandForm">
+        <input
+          id="commandTrigger"
+          type="text"
+          placeholder="Quando eu disser..."
+          maxlength="150"
+          required
+        >
 
-    <div id="messages" class="messages" aria-live="polite">
-      <article class="msg jarvis">
-        <span class="who">JARVIS</span>
-        <p>Olá! Estou pronto. Como posso ajudar?</p>
-      </article>
-    </div>
+        <input
+          id="commandResponse"
+          type="text"
+          placeholder="O JARVIS responderá..."
+          maxlength="500"
+          required
+        >
 
-    <form id="chatForm" class="composer">
-      <input
-        id="prompt"
-        type="text"
-        autocomplete="off"
-        placeholder="Digite sua mensagem..."
-        maxlength="4000"
-        aria-label="Mensagem">
+        <button id="saveCommand" type="submit">
+          Salvar comando
+        </button>
+      </form>
 
-      <button id="mic" class="round" type="button" aria-label="Falar">
-        🎙
-      </button>
+      <div id="commandList" class="command-list"></div>
+    </section>
 
-      <button class="send" type="submit" aria-label="Enviar">
-        ➤
-      </button>
-    </form>
+    <section class="chat-section">
+      <div class="section-heading">
+        <div>
+          <h2>Conversação</h2>
+          <p>Assistente inteligente conectado ao Gemini.</p>
+        </div>
+      </div>
 
-    <p class="hint">Sistema de conversação JARVIS 9.0</p>
-  </section>
+      <div
+        id="messages"
+        class="messages"
+        aria-live="polite"
+        aria-label="Histórico da conversa"
+      >
+        <div class="message jarvis-message">
+          <div class="message-author">JARVIS</div>
+          <div class="message-content">
+            Olá! Sistemas iniciados. Estou pronto para ajudar.
+          </div>
+        </div>
+      </div>
 
-  <footer>
-    <p>JARVIS • ASSISTENTE PESSOAL</p>
-    <p>Todos os sistemas sob monitoramento.</p>
+      <form id="chatForm" class="chat-form">
+        <input
+          id="prompt"
+          type="text"
+          placeholder="Digite sua mensagem..."
+          autocomplete="off"
+          maxlength="4000"
+          required
+        >
+
+        <button id="mic" type="button" aria-label="Falar">
+          🎙
+        </button>
+
+        <button id="sendButton" type="submit">
+          Enviar
+        </button>
+      </form>
+
+      <div class="chat-footer">
+        <span>JARVIS 10.0</span>
+        <button id="clearHistory" type="button">
+          Limpar conversa
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="footer">
+    <p>JARVIS 10.0 • Assistente inteligente</p>
+    <p>Português (Brasil)</p>
   </footer>
 
-</main>
+  <script src="/app.js" defer></script>
 
-<script src="/app.js"></script>
 </body>
 </html>
