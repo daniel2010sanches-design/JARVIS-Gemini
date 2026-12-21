@@ -37,7 +37,7 @@ form.addEventListener("submit", async (event) => {
   input.value = "";
   addMessage(message, "user");
   history.push({ role: "user", text: message });
-  $("status").textContent = "Consultando Gemini...";
+  $("status").textContent = "Processando comando...";;
   const replyNode = addMessage("Processando sua solicitação...", "jarvis");
   try {
     const response = await fetch("/api/chat", {
@@ -50,7 +50,7 @@ form.addEventListener("submit", async (event) => {
     replyNode.textContent = data.reply;
     history.push({ role: "assistant", text: data.reply });
     speak(data.reply);
-    $("status").textContent = "Gemini conectado";
+    $("status").textContent = "JARVIS operacional";
   } catch (error) {
     replyNode.textContent = `Ainda não consegui conectar ao Gemini. ${error.message} Confira a configuração do servidor e tente novamente.`;
     $("status").textContent = "Aguardando configuração";
