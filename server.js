@@ -1,18 +1,51 @@
+
 import express from "express";
+import path from "path";
 
 const app = express();
+const root = process.cwd();
+
 app.use(express.json({ limit: "32kb" }));
-app.use(express.static("public"));
+
+// Disponibiliza somente os arquivos públicos do JARVIS.
+const publicFiles = [
+  "index.html",
+  "style.css",
+  "app.js",
+  "manifest.webmanifest",
+  "sw.js"
+];
+
+app.get("/", (req, res) =>
+  res.sendFile(path.join(root, "index.html"))
+);
+
+for (const file of publicFiles) {
+  app.get(`/${file}`, (req, res) =>
+    res.sendFile(path.join(root, file))
+  );
+}
 
 app.post("/api/chat", async (req, res) => {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: "O administrador ainda não configurou a chave Gemini no servidor." });
 
-    const message = String(req.body?.message || "").trim();
-    if (!message || message.length > 4000) return res.status(400).json({ error: "Mensagem vazia ou muito longa." });
+    if (!apiKey) {
+      return res.status(503).json({
+        error: "Gemini ainda não configurado no servidor."
+      });
+    }
 
-    const history = Array.isArray(req.body?.history) ? req.body.history.slice(-12) : [];
+    const history = Array.isArray(req.body?.history)
+      ? req.body.history.slice(-12)
+      : [];
+
+    if (!history.length) {
+      return res.status(400).json({
+        error: "Mensagem não encontrada."
+      });
+    }
+
     const contents = history.map(item => ({
       role: item.role === "assistant" ? "model" : "user",
       parts: [{ text: String(item.text || "").slice(0, 4000) }]
@@ -28,27 +61,49 @@ app.post("/api/chat", async (req, res) => {
         },
         body: JSON.stringify({
           system_instruction: {
-            parts: [{ text: "Você é JARVIS, um assistente virtual educado, objetivo e prestativo. Responda em português do Brasil. Seja transparente sobre limites e não afirme que realizou ações no aparelho se não realizou." }]
+            parts: [{
+              text: "Você é JARVIS, um assistente virtual educado e prestativo. Responda em português do Brasil. Seja transparente sobre suas limitações."
+            }]
           },
-          contents: contents.length ? contents : [{ role: "user", parts: [{ text: message }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 700 }
+          contents,
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 700
+          }
         })
       }
     );
 
     const data = await response.json();
+
     if (!response.ok) {
-      console.error("Gemini API status:", response.status);
-      return res.status(502).json({ error: "O serviço Gemini retornou um erro. Verifique o modelo, a chave e os limites da API." });
+      return res.status(502).json({
+        error: "O Gemini não conseguiu processar a solicitação."
+      });
     }
-    const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-    if (!reply) return res.status(502).json({ error: "O Gemini não retornou uma resposta de texto." });
+
+    const reply = data.candidates?.[0]?.content?.parts
+      ?.map(part => part.text || "")
+      .join("")
+      .trim();
+
+    if (!reply) {
+      return res.status(502).json({
+        error: "O Gemini não retornou uma resposta."
+      });
+    }
+
     res.json({ reply });
+
   } catch (error) {
-    console.error("Erro interno:", error.message);
-    res.status(500).json({ error: "Erro interno ao processar a mensagem." });
+    console.error(error);
+    res.status(500).json({
+      error: "Erro interno do servidor."
+    });
   }
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`JARVIS disponível na porta ${port}`));
+app.listen(port, () => {
+  console.log(`JARVIS iniciado na porta ${port}`);
+});
