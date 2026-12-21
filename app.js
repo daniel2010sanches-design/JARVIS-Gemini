@@ -7,6 +7,118 @@ const messages = $("messages");
 
 const MEMORY_KEY = "jarvis_memoria_v2";
 const HISTORY_KEY = "jarvis_historico_v4";
+const COMMANDS_KEY = "jarvis_comandos_v5";
+
+function loadCustomCommands() {
+  try {
+    return JSON.parse(
+      localStorage.getItem(COMMANDS_KEY) || "[]"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomCommands(commands) {
+  try {
+    localStorage.setItem(
+      COMMANDS_KEY,
+      JSON.stringify(commands)
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function customCommand(message) {
+  const original = message.trim();
+
+  // Ensinar novo comando
+  const match = original.match(
+    /quando eu disser\s+["“']?(.+?)["”']?\s*,?\s*responda\s+["“']?(.+?)["”']?$/i
+  );
+
+  if (match) {
+    const trigger = match[1].trim().replace(/["“”']/g, "");
+    const reply = match[2].trim().replace(/["“”']/g, "");
+
+    if (!trigger || !reply) {
+      return "Preciso de um comando e de uma resposta para aprender.";
+    }
+
+    const commands = loadCustomCommands();
+
+    const index = commands.findIndex(
+      item => normalize(item.trigger) === normalize(trigger)
+    );
+
+    const newCommand = { trigger, reply };
+
+    if (index >= 0) {
+      commands[index] = newCommand;
+    } else {
+      commands.push(newCommand);
+    }
+
+    if (!saveCustomCommands(commands)) {
+      return "Não consegui salvar o comando neste navegador.";
+    }
+
+    return `Comando aprendido! Quando você disser "${trigger}", responderei: "${reply}"`;
+  }
+
+  const text = normalize(original);
+
+  // Consultar comandos ensinados
+  if (
+    text === "listar comandos" ||
+    text === "quais comandos voce aprendeu"
+  ) {
+    const commands = loadCustomCommands();
+
+    if (!commands.length) {
+      return "Ainda não aprendi nenhum comando personalizado.";
+    }
+
+    return "Meus comandos personalizados:\n" +
+      commands.map((item, i) =>
+        `${i + 1}. ${item.trigger} → ${item.reply}`
+      ).join("\n");
+  }
+
+  // Apagar comando
+  const removeMatch = original.match(
+    /(?:apague|remova|esqueca)\s+comando\s+(.+)/i
+  );
+
+  if (removeMatch) {
+    const target = normalize(removeMatch[1]);
+    const commands = loadCustomCommands();
+
+    const filtered = commands.filter(
+      item => normalize(item.trigger) !== target
+    );
+
+    if (filtered.length === commands.length) {
+      return "Não encontrei esse comando personalizado.";
+    }
+
+    saveCustomCommands(filtered);
+    return "Comando personalizado removido.";
+  }
+
+  // Executar comando aprendido
+  const found = loadCustomCommands().find(
+    item => normalize(item.trigger) === text
+  );
+
+  if (found) {
+    return found.reply;
+  }
+
+  return null;
+}
 
 let history = [];
 let deferredInstall = null;
@@ -176,7 +288,11 @@ function speak(text) {
 function localCommand(message) {
   const original = message.trim();
   const text = normalize(original);
+const learnedReply = customCommand(original);
 
+if (learnedReply !== null) {
+  return learnedReply;
+}
   let memory = loadMemory();
 
   // Guardar informação
