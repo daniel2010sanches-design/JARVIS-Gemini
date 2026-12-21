@@ -6,26 +6,17 @@ const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const VERSAO = "10.0.0";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
-
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
-});
-
-// ==========================================
-// CONFIGURAÇÃO DO JARVIS 9.1
-// ==========================================
-
-const VERSAO = "9.1";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 let geminiClient = null;
 
 async function obterGemini() {
   if (!process.env.GEMINI_API_KEY) {
-    return null;
+    throw new Error("GEMINI_API_KEY não configurada.");
   }
 
   if (!geminiClient) {
@@ -39,9 +30,9 @@ async function obterGemini() {
   return geminiClient;
 }
 
-// ==========================================
-// STATUS DO SERVIDOR
-// ==========================================
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
 
 app.get("/api/status", (req, res) => {
   res.json({
@@ -49,307 +40,193 @@ app.get("/api/status", (req, res) => {
     versao: VERSAO,
     status: "operacional",
     geminiConfigurado: Boolean(process.env.GEMINI_API_KEY),
+    modelo: GEMINI_MODEL,
     horario: new Date().toISOString()
   });
 });
 
-// ==========================================
-// NORMALIZAÇÃO
-// ==========================================
+function respostaLocal(mensagem) {
+  const texto = mensagem.toLowerCase().trim();
 
-function normalizar(texto) {
-  return String(texto || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\w\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/\bvc\b/g, "voce")
-    .replace(/\bvcs\b/g, "voces")
-    .replace(/\boq\b/g, "o que")
-    .replace(/\bpq\b/g, "porque")
-    .replace(/\btbm\b/g, "tambem")
-    .replace(/\bblz\b/g, "beleza");
-}
-
-// ==========================================
-// BASE DE CONHECIMENTOS
-// ==========================================
-
-const conhecimentos = [
-  {
-    assunto: "motor eletrico",
-    palavras: ["motor eletrico", "motores eletricos"],
-    funcionamento: "O motor elétrico transforma energia elétrica em energia mecânica por meio da interação de campos magnéticos.",
-    caracteristicas: "Existem motores de corrente alternada e contínua, com diferentes construções e aplicações."
-  },
-  {
-    assunto: "motor trifasico",
-    palavras: ["motor trifasico", "motores trifasicos"],
-    funcionamento: "O motor trifásico utiliza três fases de corrente alternada para produzir um campo magnético girante que movimenta o rotor.",
-    caracteristicas: "É muito utilizado na indústria por sua robustez e eficiência."
-  },
-  {
-    assunto: "inversor de frequencia",
-    palavras: ["inversor de frequencia", "inversores de frequencia"],
-    funcionamento: "O inversor de frequência controla a velocidade de um motor variando a frequência e a tensão fornecidas.",
-    caracteristicas: "Seus principais estágios são retificação, barramento CC e inversão por PWM."
-  },
-  {
-    assunto: "soft starter",
-    palavras: ["soft starter", "soft starters"],
-    funcionamento: "A soft starter controla a tensão durante a partida e a parada de um motor, proporcionando aceleração e desaceleração suaves.",
-    caracteristicas: "Ajuda a reduzir a corrente de partida e os impactos mecânicos."
-  },
-  {
-    assunto: "clp",
-    palavras: ["clp", "controlador logico programavel"],
-    funcionamento: "O CLP recebe sinais de entrada, executa um programa e controla suas saídas.",
-    caracteristicas: "É utilizado na automação industrial com sensores, botoeiras e atuadores."
-  },
-  {
-    assunto: "partida de motores",
-    palavras: ["partida direta", "estrela triangulo", "partida de motores"],
-    funcionamento: "Os métodos de partida determinam como um motor recebe energia para começar a funcionar.",
-    caracteristicas: "Entre os métodos estão partida direta, reversão, estrela-triângulo e soft starter."
-  },
-  {
-    assunto: "calorimetria",
-    palavras: ["calorimetria", "calor especifico", "trocas de calor"],
-    funcionamento: "A calorimetria estuda as trocas de energia térmica entre corpos.",
-    caracteristicas: "Uma fórmula importante é Q = m × c × ΔT."
-  },
-  {
-    assunto: "termodinamica",
-    palavras: ["termodinamica", "energia interna", "primeira lei"],
-    funcionamento: "A termodinâmica estuda as relações entre calor, trabalho, temperatura e energia interna.",
-    caracteristicas: "A primeira lei da termodinâmica representa a conservação da energia."
-  }
-];
-
-function identificarAssunto(texto) {
-  for (const item of conhecimentos) {
-    if (item.palavras.some(p => texto.includes(p))) {
-      return item;
-    }
-  }
-
-  return null;
-}
-
-function recuperarContexto(historico) {
-  if (!Array.isArray(historico)) return null;
-
-  for (let i = historico.length - 1; i >= 0; i--) {
-    const item = historico[i] || {};
-    const papel = item.role || item.sender || "";
-
-    if (papel === "user") {
-      const assunto = identificarAssunto(
-        normalizar(item.content || item.text || "")
-      );
-
-      if (assunto) return assunto;
-    }
-  }
-
-  return null;
-}
-
-function respostaTecnica(texto, historico) {
-  const assunto =
-    identificarAssunto(texto) || recuperarContexto(historico);
-
-  if (!assunto) return null;
-
-  if (texto.includes("funcionamento") || texto.includes("funciona")) {
-    return assunto.funcionamento;
-  }
-
-  if (texto.includes("caracteristica")) {
-    return assunto.caracteristicas;
-  }
-
-  return assunto.funcionamento +
-    "\n\nCaracterísticas: " + assunto.caracteristicas;
-}
-
-// ==========================================
-// RESPOSTAS LOCAIS
-// ==========================================
-
-function responderLocal(mensagem, historico) {
-  const texto = normalizar(mensagem);
-
-  if (!texto) return null;
-
-  if (
-    texto.includes("quem e voce") ||
-    texto.includes("qual sua identidade") ||
-    texto.includes("se apresente")
-  ) {
-    return "Sou o JARVIS 9.1, seu assistente virtual pessoal. Estou preparado para conversar, auxiliar nos estudos e utilizar recursos inteligentes.";
-  }
-
-  if (
-    texto.includes("o que voce faz") ||
-    texto.includes("suas capacidades") ||
-    texto.includes("quais suas funcoes")
-  ) {
-    return "Posso conversar, auxiliar nos estudos, reconhecer assuntos técnicos, utilizar comandos personalizados e responder perguntas.";
-  }
-
-  if (
-    texto === "oi" ||
-    texto === "ola" ||
-    texto.startsWith("ola jarvis") ||
-    texto.startsWith("oi jarvis")
-  ) {
+  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|e aí|eai)[!. ]*$/.test(texto)) {
     return "Olá! Sistemas iniciados. Estou pronto para ajudar.";
   }
 
-  if (texto.includes("bom dia")) {
-    return "Bom dia! Todos os sistemas estão operacionais.";
-  }
-
-  if (texto.includes("boa tarde")) {
-    return "Boa tarde! Estou pronto para ajudar.";
-  }
-
-  if (texto.includes("boa noite")) {
-    return "Boa noite! Estou à disposição.";
+  if (
+    texto.includes("quem é você") ||
+    texto.includes("quem e voce")
+  ) {
+    return "Sou o JARVIS 10.0, seu assistente virtual pessoal, com integração à inteligência artificial Gemini.";
   }
 
   if (
-    texto.includes("obrigado") ||
-    texto.includes("obrigada") ||
-    texto === "valeu"
+    texto.includes("o que você consegue fazer") ||
+    texto.includes("oq vc consegue fazer") ||
+    texto.includes("suas capacidades")
   ) {
-    return "Disponha! Estou pronto para ajudar.";
+    return "Posso responder perguntas, explicar assuntos, ajudar nos estudos, organizar ideias, analisar informações e executar meus comandos disponíveis.";
   }
 
-  if (
-    texto.includes("iniciar estudos") ||
-    texto.includes("modo estudos")
-  ) {
-    return "Modo de estudos ativado! Podemos estudar eletroeletrônica, automação, física e matemática.";
-  }
-
-  if (
-    texto.includes("que dia e hoje") ||
-    texto.includes("data de hoje")
-  ) {
-    return "Hoje é " + new Date().toLocaleDateString("pt-BR") + ".";
-  }
-
-  if (texto.includes("que horas") || texto === "horario atual") {
-    return "Agora são " + new Date().toLocaleTimeString("pt-BR") + ".";
-  }
-
-  return respostaTecnica(texto, historico);
+  return null;
 }
 
-// ==========================================
-// PREPARAÇÃO DO HISTÓRICO PARA O GEMINI
-// ==========================================
-
-function prepararHistorico(historico, mensagem) {
-  if (!Array.isArray(historico)) {
-    historico = [];
-  }
+function prepararHistorico(historico, mensagemAtual) {
+  if (!Array.isArray(historico)) return [];
 
   const mensagens = historico
-    .slice(-12)
+    .filter(item => item && typeof item === "object")
     .map(item => {
-      const papel = String(item.role || item.sender || "").toLowerCase();
-
-      const role = papel === "user"
-        ? "user"
-        : ["assistant", "model", "jarvis", "bot"].includes(papel)
-          ? "model"
+      const role = item.role === "model" || item.role === "assistant"
+        ? "model"
+        : item.role === "user"
+          ? "user"
           : null;
 
-      const texto = String(item.content || item.text || "").trim();
+      const conteudo = item.text || item.content || "";
 
-      if (!role || !texto) return null;
+      if (!role || typeof conteudo !== "string") return null;
+
+      const texto = conteudo.trim().slice(0, 4000);
+
+      if (!texto) return null;
 
       return {
         role,
-        parts: [{ text: texto.slice(0, 3000) }]
+        parts: [{ text: texto }]
       };
     })
     .filter(Boolean);
 
-  // Evita enviar a mensagem atual duas vezes.
   const ultima = mensagens[mensagens.length - 1];
 
   if (
     !ultima ||
     ultima.role !== "user" ||
-    ultima.parts[0].text !== mensagem.trim()
+    ultima.parts[0].text !== mensagemAtual
   ) {
     mensagens.push({
       role: "user",
-      parts: [{ text: mensagem.trim().slice(0, 4000) }]
+      parts: [{ text: mensagemAtual }]
     });
   }
 
-  // O Gemini espera que a conversa comece com uma mensagem do usuário.
-  while (mensagens.length && mensagens[0].role !== "user") {
-    mensagens.shift();
-  }
-
-  // Agrupa mensagens consecutivas do mesmo papel.
-  const resultado = [];
-
-  for (const item of mensagens) {
-    const anterior = resultado[resultado.length - 1];
-
-    if (anterior && anterior.role === item.role) {
-      anterior.parts[0].text += "\n" + item.parts[0].text;
-    } else {
-      resultado.push(item);
-    }
-  }
-
-  return resultado;
+  return mensagens.slice(-16);
 }
-
-// ==========================================
-// INTEGRAÇÃO COM GEMINI
-// ==========================================
 
 async function responderGemini(mensagem, historico) {
   const ai = await obterGemini();
 
-  if (!ai) return null;
-
   const contents = prepararHistorico(historico, mensagem);
 
-  const resposta = await ai.models.generateContent({
+  const resultado = await ai.models.generateContent({
     model: GEMINI_MODEL,
     contents,
     config: {
-      systemInstruction:
-        "Você é o JARVIS, um assistente virtual em português brasileiro. " +
-        "Seja educado, claro, útil e objetivo. " +
-        "Explique assuntos técnicos de forma didática. " +
-        "Não invente informações quando não souber a resposta. " +
-        "Considere o contexto da conversa. " +
-        "Em assuntos de segurança elétrica, priorize orientações seguras e responsáveis.",
+      systemInstruction: `
+Você é o JARVIS 10.0, um assistente virtual inteligente.
+Responda sempre em português brasileiro, salvo quando o usuário pedir outro idioma.
+
+Seja educado, claro, objetivo e útil.
+Explique assuntos técnicos de maneira organizada.
+Ajude nos estudos de informática, eletrônica, eletrotécnica,
+automação industrial, física, matemática e tecnologia.
+
+Não invente informações.
+Quando não souber algo, informe com transparência.
+Não afirme que realizou ações no celular, na internet ou em outros
+aplicativos se não tiver realmente executado essas ações.
+
+Seu nome é JARVIS.
+      `,
       temperature: 0.7,
-      maxOutputTokens: 800
+      maxOutputTokens: 1200
     }
   });
 
-  const texto = resposta.text;
+  const texto = resultado.text;
 
   if (!texto || !texto.trim()) {
-    throw new Error("O Gemini não retornou texto.");
+    throw new Error("O Gemini não retornou uma resposta.");
   }
 
   return texto.trim();
+}
+
+app.post("/api/chat", async (req, res) => {
+  try {
+    const mensagem = req.body?.message;
+    const historico = req.body?.history;
+
+    if (typeof mensagem !== "string" || !mensagem.trim()) {
+      return res.status(400).json({
+        status: "error",
+        error: "Digite uma mensagem."
+      });
+    }
+
+    if (mensagem.length > 4000) {
+      return res.status(400).json({
+        status: "error",
+        error: "A mensagem ultrapassou o limite de 4000 caracteres."
+      });
+    }
+
+    const texto = mensagem.trim();
+    const local = respostaLocal(texto);
+
+    if (local) {
+      return res.json({
+        status: "success",
+        reply: local,
+        resposta: local,
+        origem: "local",
+        versao: VERSAO
+      });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({
+        status: "error",
+        error: "A integração com Gemini não está configurada no servidor."
+      });
+    }
+
+    const resposta = await responderGemini(texto, historico);
+
+    return res.json({
+      status: "success",
+      reply: resposta,
+      resposta,
+      origem: "gemini",
+      versao: VERSAO
+    });
+
+  } catch (erro) {
+    console.error("Erro no JARVIS:", erro.message);
+
+    return res.status(500).json({
+      status: "error",
+      error: "Não consegui processar sua mensagem. Verifique a conexão e tente novamente."
+    });
+  }
+});
+
+app.use((req, res) => {
+  res.status(404).json({
+    status: "error",
+    error: "Recurso não encontrado."
+  });
+});
+
+app.listen(PORT, () => {
+  console.log("----------------------------------");
+  console.log("JARVIS 10.0 iniciado");
+  console.log("Porta:", PORT);
+  console.log("Modelo:", GEMINI_MODEL);
+  console.log("Gemini configurado:", Boolean(process.env.GEMINI_API_KEY));
+  console.log("----------------------------------");
+});
+im();
 }
 
 // ==========================================
