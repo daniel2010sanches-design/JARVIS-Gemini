@@ -1,8 +1,8 @@
 
 {
   "name": "jarvis-assistant",
-  "version": "7.0.0",
-  "description": "JARVIS - Assistente virtual pessoal",
+  "version": "9.1.0",
+  "description": "JARVIS - Assistente virtual com integração Gemini",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -11,6 +11,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@google/genai": "^1.30.0",
     "express": "^4.21.2"
   }
 }
