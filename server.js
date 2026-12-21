@@ -7,10 +7,7 @@ const root = process.cwd();
 
 app.use(express.json({ limit: "32kb" }));
 
-// ==========================================
-// ARQUIVOS DO JARVIS
-// ==========================================
-
+// ARQUIVOS
 const publicFiles = [
   "index.html",
   "style.css",
@@ -29,10 +26,7 @@ for (const file of publicFiles) {
   });
 }
 
-// ==========================================
-// NORMALIZAÇÃO DA LINGUAGEM
-// ==========================================
-
+// NORMALIZAÇÃO
 function normalizar(mensagem) {
   return String(mensagem || "")
     .toLowerCase()
@@ -42,141 +36,207 @@ function normalizar(mensagem) {
     .replace(/\s+/g, " ")
     .replace(/\bvc\b/g, "voce")
     .replace(/\bvcs\b/g, "voces")
-    .replace(/\bce\b/g, "voce")
-    .replace(/\btu\b/g, "voce")
-    .replace(/\bteu\b/g, "seu")
-    .replace(/\btua\b/g, "sua")
     .replace(/\boq\b/g, "o que")
-    .replace(/\bq\b/g, "que")
     .replace(/\bpq\b/g, "porque")
-    .replace(/\bpqrs\b/g, "por que")
     .replace(/\btbm\b/g, "tambem")
-    .replace(/\btmb\b/g, "tambem")
     .replace(/\bblz\b/g, "beleza")
-    .replace(/\bvlw\b/g, "valeu")
-    .replace(/\bpfv\b/g, "por favor")
-    .replace(/\bpls\b/g, "por favor")
-    .replace(/\bmsg\b/g, "mensagem")
-    .replace(/\bcmg\b/g, "comigo")
-    .replace(/\bctg\b/g, "contigo")
-    .replace(/\bnd\b/g, "nada")
-    .replace(/\bnaum\b/g, "nao")
-    .replace(/\bnum\b/g, "nao")
-    .replace(/\bta\b/g, "esta")
-    .replace(/\btah\b/g, "esta")
     .trim();
 }
 
-// ==========================================
-// SISTEMA DE RESPOSTAS
-// ==========================================
+// IDENTIFICAÇÃO DE ASSUNTOS
+function identificarAssunto(texto) {
+  if (/motor(es)? trifasico/.test(texto)) {
+    return "motor_trifasico";
+  }
 
-function responder(mensagem) {
+  if (/motor(es)? eletrico/.test(texto)) {
+    return "motores";
+  }
+
+  if (/inversor(es)? de frequencia/.test(texto)) {
+    return "inversor";
+  }
+
+  if (/soft ?starter/.test(texto)) {
+    return "soft_starter";
+  }
+
+  if (/\bclp\b|controlador logico programavel/.test(texto)) {
+    return "clp";
+  }
+
+  if (/calorimetria|trocas de calor|calor especifico/.test(texto)) {
+    return "calorimetria";
+  }
+
+  if (/termodinamica|primeira lei da termodinamica/.test(texto)) {
+    return "termodinamica";
+  }
+
+  return null;
+}
+
+// RESPOSTAS CONTEXTUAIS
+function respostaContextual(mensagem, historico) {
+  const texto = normalizar(mensagem);
+
+  const mensagensAnteriores = historico
+    .filter(item => item && item.role === "user")
+    .slice(0, -1)
+    .map(item => normalizar(item.text));
+
+  const contextoAnterior = mensagensAnteriores.join(" ");
+
+  let assunto = identificarAssunto(texto);
+
+  // Recupera o assunto das mensagens anteriores
+  if (!assunto) {
+    assunto = identificarAssunto(contextoAnterior);
+  }
+
+  // "O trifásico" depois de falar sobre motores
+  if (
+    texto.includes("trifasico") &&
+    contextoAnterior.includes("motor")
+  ) {
+    assunto = "motor_trifasico";
+  }
+
+  // Perguntas que dependem do contexto
+  const perguntaFuncionamento =
+    /como funciona|como ele funciona|como funciona isso/.test(texto);
+
+  const perguntaCaracteristicas =
+    /quais as caracteristicas|suas caracteristicas|caracteristicas/.test(texto);
+
+  const perguntaTipos =
+    /quais os tipos|quais sao os tipos|tipos existentes/.test(texto);
+
+  const perguntaExplicacao =
+    /me explica|explique melhor|fale mais|quero saber mais/.test(texto);
+
+  if (!assunto) return null;
+
+  if (assunto === "motores") {
+    if (perguntaTipos) {
+      return "Existem vários tipos de motores elétricos, como motores monofásicos, trifásicos, universais e motores com capacitor. Qual deles você quer estudar?";
+    }
+
+    if (perguntaFuncionamento || perguntaExplicacao) {
+      return "Os motores elétricos transformam energia elétrica em energia mecânica por meio da interação de campos magnéticos. Podemos estudar os motores monofásicos ou trifásicos. Qual você prefere?";
+    }
+
+    return "Entendi! Estamos falando de motores elétricos. Qual tipo você gostaria de conhecer melhor?";
+  }
+
+  if (assunto === "motor_trifasico") {
+    if (perguntaFuncionamento || perguntaExplicacao) {
+      return "O motor trifásico funciona utilizando três correntes alternadas defasadas entre si, que produzem um campo magnético girante no estator. Esse campo induz correntes no rotor e gera torque, fazendo o motor girar.";
+    }
+
+    if (perguntaCaracteristicas) {
+      return "O motor trifásico apresenta funcionamento eficiente, boa capacidade de partida e é muito utilizado em aplicações industriais. Suas características dependem do modelo e da aplicação.";
+    }
+
+    return "Entendi! Você está falando do motor trifásico. Podemos estudar seu funcionamento, suas partes, ligações e aplicações industriais.";
+  }
+
+  if (assunto === "inversor") {
+    if (perguntaFuncionamento || perguntaExplicacao) {
+      return "O inversor de frequência recebe energia elétrica, retifica a corrente alternada para corrente contínua e depois utiliza transistores e PWM para produzir uma saída alternada com frequência ajustável, permitindo controlar a velocidade do motor.";
+    }
+
+    return "Estamos falando de inversores de frequência. Podemos estudar funcionamento, retificação, barramento CC, PWM e parâmetros.";
+  }
+
+  if (assunto === "soft_starter") {
+    return "A Soft Starter controla a tensão aplicada ao motor durante a partida e a parada, reduzindo os impactos elétricos e mecânicos. Você quer conhecer seu funcionamento ou suas características?";
+  }
+
+  if (assunto === "clp") {
+    return "O CLP é um controlador lógico programável utilizado na automação industrial. Ele recebe sinais de sensores, executa um programa e controla dispositivos como motores e atuadores. Quer estudar programação ou ligações?";
+  }
+
+  if (assunto === "calorimetria") {
+    return "Estamos estudando calorimetria. Ela analisa as trocas de calor entre corpos e envolve conceitos como calor específico, massa e variação de temperatura. Qual parte você quer revisar?";
+  }
+
+  if (assunto === "termodinamica") {
+    return "A termodinâmica estuda as relações entre calor, trabalho e energia interna. Podemos continuar pela Primeira Lei da Termodinâmica.";
+  }
+
+  return null;
+}
+
+// RESPOSTAS GERAIS
+function responder(mensagem, historico = []) {
   const texto = normalizar(mensagem);
 
   if (!texto) {
-    return "Não recebi nenhuma mensagem. Pode repetir?";
+    return "Não recebi uma mensagem. Pode repetir?";
   }
 
-  // Saudações
-  if (
-    /^(oi|ola|e ai|fala|salve|bom dia|boa tarde|boa noite)\b/.test(texto)
-  ) {
+  // Conversação contextual
+  const contextual = respostaContextual(mensagem, historico);
+
+  if (contextual) return contextual;
+
+  if (/^(oi|ola|e ai|bom dia|boa tarde|boa noite)\b/.test(texto)) {
     return "Olá! Sistemas iniciados. Estou pronto para ajudar.";
   }
 
-  // Identidade
   if (
     texto.includes("quem e voce") ||
     texto.includes("quem e o jarvis") ||
     texto.includes("seu nome")
   ) {
-    return "Sou o JARVIS, seu assistente virtual. Estou em desenvolvimento e preparado para ajudar com comandos, conversas e tarefas.";
+    return "Sou o JARVIS, seu assistente virtual. Estou aqui para ajudar.";
   }
 
-  // Estado
-  if (
-    texto.includes("como voce esta") ||
-    texto.includes("tudo bem") ||
-    texto.includes("como vai")
-  ) {
-    return "Todos os meus sistemas estão operacionais. E você, como posso ajudar?";
-  }
-
-  // Capacidades
   if (
     texto.includes("o que voce faz") ||
     texto.includes("o que voce consegue fazer") ||
     texto.includes("qual sua funcao") ||
-    texto.includes("quais suas funcoes") ||
-    texto.includes("como voce pode me ajudar") ||
-    texto === "ajuda" ||
-    texto.includes("suas capacidades")
+    texto === "ajuda"
   ) {
-    return "Posso conversar por texto, responder perguntas programadas, reconhecer alguns comandos informais, falar por voz, informar data e hora e utilizar a memória local do navegador. Ainda estou evoluindo e não possuo raciocínio generativo como uma IA conectada.";
+    return "Posso conversar, reconhecer alguns assuntos pelo contexto, responder comandos programados, falar por voz e utilizar sua memória local.";
   }
 
-  // Perguntas sobre memória
-  if (
-    texto.includes("voce tem memoria") ||
-    texto.includes("voce lembra de mim") ||
-    texto.includes("tem memoria")
-  ) {
-    return "Tenho um sistema de memória local no navegador. Você pode pedir para guardar informações e depois consultar o que foi armazenado.";
+  if (texto.includes("como voce esta") || texto.includes("tudo bem")) {
+    return "Todos os meus sistemas estão operacionais. Como posso ajudar?";
   }
 
-  // Perguntas sobre linguagem
-  if (
-    texto.includes("entende giria") ||
-    texto.includes("entende abreviacao") ||
-    texto.includes("entende linguagem informal")
-  ) {
-    return "Consigo reconhecer algumas abreviações e expressões informais, como vc, oq, pq, tbm e blz. Meu vocabulário ainda está em desenvolvimento.";
-  }
-
-  // Agradecimentos
-  if (
-    texto.includes("obrigado") ||
-    texto.includes("obrigada") ||
-    texto.includes("valeu")
-  ) {
+  if (texto.includes("obrigado") || texto.includes("obrigada")) {
     return "Disponha! Estou sempre pronto para ajudar.";
   }
 
-  // Despedidas
-  if (
-    texto.includes("tchau") ||
-    texto.includes("ate mais") ||
-    texto.includes("falou")
-  ) {
+  if (texto.includes("tchau") || texto.includes("ate mais")) {
     return "Até mais! Estarei pronto quando precisar.";
   }
 
-  // Comandos com o nome JARVIS
+  // Continuação sem assunto identificado
   if (
-    texto === "jarvis" ||
-    texto === "ei jarvis" ||
-    texto === "ola jarvis"
+    /^(e ele|e ela|e isso|como assim|por que|porque|e depois|qual deles|esse|essa|ele|ela|sim|nao)$/.test(texto)
   ) {
-    return "Sim, estou aqui. Qual é o seu comando?";
+    return "Pode me dar um pouco mais de contexto? Quero ter certeza de que entendi a qual assunto você está se referindo.";
   }
 
-  // Resposta padrão
-  return "Entendi sua mensagem, mas ainda não tenho uma resposta programada para esse assunto. Tente reformular ou me dê mais contexto.";
+  return "Entendi sua mensagem, mas ainda não tenho uma resposta programada para esse assunto. Pode me explicar um pouco mais?";
 }
 
-// ==========================================
-// API DE CONVERSAÇÃO
-// ==========================================
-
+// API
 app.post("/api/chat", (req, res) => {
-  const history = req.body?.history;
+  const history = Array.isArray(req.body?.history)
+    ? req.body.history
+    : [];
 
-  const ultimaMensagem = Array.isArray(history)
-    ? history.filter(item =>
-        item && item.role === "user" && typeof item.text === "string"
-      ).at(-1)?.text
-    : req.body?.message;
+  const ultimaMensagem = history
+    .filter(item =>
+      item &&
+      item.role === "user" &&
+      typeof item.text === "string"
+    )
+    .at(-1)?.text || req.body?.message;
 
   if (
     typeof ultimaMensagem !== "string" ||
@@ -187,17 +247,14 @@ app.post("/api/chat", (req, res) => {
     });
   }
 
-  const reply = responder(ultimaMensagem);
-
-  res.json({ reply });
+  res.json({
+    reply: responder(ultimaMensagem, history)
+  });
 });
 
-// ==========================================
 // INICIALIZAÇÃO
-// ==========================================
-
 const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
-  console.log(`JARVIS operacional na porta ${port}`);
+  console.log(`JARVIS 3.0 iniciado na porta ${port}`);
 });
