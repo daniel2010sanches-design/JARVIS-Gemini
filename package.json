@@ -1,9 +1,16 @@
+
 {
-  "name": "jarvis-gemini-pwa",
-  "version": "0.2.0",
-  "private": true,
-  "type": "module",
-  "scripts": { "start": "node server.js" },
-  "dependencies": { "express": "^5.1.0" },
-  "engines": { "node": ">=20" }
+  "name": "jarvis-assistant",
+  "version": "7.0.0",
+  "description": "JARVIS - Assistente virtual pessoal",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
 }
