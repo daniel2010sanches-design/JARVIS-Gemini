@@ -7,7 +7,6 @@ const root = process.cwd();
 
 app.use(express.json({ limit: "32kb" }));
 
-// Disponibiliza somente os arquivos públicos do JARVIS.
 const publicFiles = [
   "index.html",
   "style.css",
@@ -26,84 +25,67 @@ for (const file of publicFiles) {
   );
 }
 
-app.post("/api/chat", async (req, res) => {
-  try {
-    const apiKey = process.env.GEMINI_API_KEY;
+function responder(mensagem) {
+  const texto = String(mensagem || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
 
-    if (!apiKey) {
-      return res.status(503).json({
-        error: "Gemini ainda não configurado no servidor."
-      });
-    }
+  if (/^(oi|ola|e ai|bom dia|boa tarde|boa noite)/.test(texto)) {
+    return "Olá! Sistemas iniciados. Estou pronto para ajudar.";
+  }
 
-    const history = Array.isArray(req.body?.history)
-      ? req.body.history.slice(-12)
-      : [];
+  if (texto.includes("seu nome")) {
+    return "Meu nome é JARVIS. Seu assistente virtual.";
+  }
 
-    if (!history.length) {
-      return res.status(400).json({
-        error: "Mensagem não encontrada."
-      });
-    }
+  if (texto.includes("quem e voce")) {
+    return "Sou o JARVIS, um assistente virtual desenvolvido para auxiliar você.";
+  }
 
-    const contents = history.map(item => ({
-      role: item.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(item.text || "").slice(0, 4000) }]
-    }));
+  if (texto.includes("como voce esta")) {
+    return "Todos os meus sistemas estão operacionais.";
+  }
 
-    const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey
-        },
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{
-              text: "Você é JARVIS, um assistente virtual educado e prestativo. Responda em português do Brasil. Seja transparente sobre suas limitações."
-            }]
-          },
-          contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 700
-          }
-        })
-      }
-    );
+  if (texto.includes("o que voce faz") || texto.includes("ajuda")) {
+    return "Posso conversar, responder comandos programados, falar por voz e ajudar em tarefas. Minhas capacidades estão em desenvolvimento.";
+  }
 
-    const data = await response.json();
+  if (texto.includes("obrigado") || texto.includes("obrigada")) {
+    return "Disponha! Estou à disposição.";
+  }
 
-    if (!response.ok) {
-      return res.status(502).json({
-        error: "O Gemini não conseguiu processar a solicitação."
-      });
-    }
+  if (texto.includes("tchau") || texto.includes("ate mais")) {
+    return "Até mais. Estarei pronto quando precisar.";
+  }
 
-    const reply = data.candidates?.[0]?.content?.parts
-      ?.map(part => part.text || "")
-      .join("")
-      .trim();
+  if (texto.includes("jarvis")) {
+    return "Sim, estou aqui. Qual é o seu comando?";
+  }
 
-    if (!reply) {
-      return res.status(502).json({
-        error: "O Gemini não retornou uma resposta."
-      });
-    }
+  return "Recebi sua mensagem. Ainda estou aprendendo novas respostas. Experimente dizer olá, pedir ajuda ou perguntar quem eu sou.";
+}
 
-    res.json({ reply });
+app.post("/api/chat", (req, res) => {
+  const history = req.body?.history;
+  const ultimaMensagem = Array.isArray(history)
+    ? history.filter(item => item.role === "user").at(-1)?.text
+    : req.body?.message;
 
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      error: "Erro interno do servidor."
+  if (!ultimaMensagem) {
+    return res.status(400).json({
+      error: "Mensagem não encontrada."
     });
   }
+
+  res.json({
+    reply: responder(ultimaMensagem)
+  });
 });
 
 const port = process.env.PORT || 3000;
+
 app.listen(port, () => {
   console.log(`JARVIS iniciado na porta ${port}`);
 });
