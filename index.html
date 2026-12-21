@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111f">
+  <meta name="description" content="JARVIS — assistente pessoal">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <title>JARVIS</title>
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="orb"><span></span></div>
+      <div><p class="eyebrow">SISTEMA PESSOAL</p><h1>J.A.R.V.I.S.</h1><p class="status"><i></i> <span id="status">Sistema iniciado</span></p></div>
+      <button id="install" class="install hidden" type="button">Instalar</button>
+    </header>
+
+    <section class="hero">
+      <div class="ring"><div class="core">J</div></div>
+      <p class="hero-title">À sua disposição.</p>
+      <p class="hero-sub">Assistente inteligente • Português (Brasil)</p>
+    </section>
+
+    <section class="chat" aria-label="Conversa">
+      <div id="messages" class="messages" aria-live="polite">
+        <article class="msg jarvis"><span class="who">JARVIS</span><p>Olá! Estou pronto. Como posso ajudar?</p></article>
+      </div>
+      <form id="chatForm" class="composer">
+        <input id="prompt" autocomplete="off" placeholder="Digite sua mensagem..." maxlength="4000" aria-label="Mensagem">
+        <button id="mic" class="round" type="button" aria-label="Falar">🎙</button>
+        <button class="send" type="submit" aria-label="Enviar">➤</button>
+      </form>
+      <p class="hint">A conexão com o Gemini precisa estar configurada no servidor.</p>
+    </section>
+    <footer>JARVIS • PROJETO EM DESENVOLVIMENTO</footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
