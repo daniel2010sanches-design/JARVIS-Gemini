@@ -1,36 +1,34 @@
 
+"use strict";
+
 const express = require("express");
 const path = require("path");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// ======================================
-// CONFIGURAÇÕES
-// ======================================
-
 app.use(express.json({ limit: "1mb" }));
+
+// Arquivos da aplicação
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
+// Estado do servidor
 app.get("/api/status", (req, res) => {
   res.json({
     nome: "JARVIS",
-    versao: "6.0",
+    versao: "7.0",
     status: "operacional",
-    inteligencia: "sistema contextual baseado em regras"
+    horario: new Date().toISOString()
   });
 });
 
-// ======================================
-// NORMALIZAÇÃO DE TEXTO
-// ======================================
-
-function normalizar(texto = "") {
-  return String(texto)
+// Normalização
+function normalizar(texto) {
+  return String(texto || "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -45,355 +43,248 @@ function normalizar(texto = "") {
     .replace(/\bblz\b/g, "beleza");
 }
 
-// ======================================
-// IDENTIFICAÇÃO DE INTENÇÕES
-// ======================================
-
-const intencoes = [
+// Base de conhecimentos
+const conhecimentos = [
   {
-    nome: "identidade",
-    palavras: [
-      "quem e voce",
-      "qual sua identidade",
-      "se apresente",
-      "seu nome",
-      "quem voce e"
-    ]
+    assunto: "motor eletrico",
+    palavras: ["motor eletrico", "motores eletricos"],
+    funcionamento: "O motor elétrico transforma energia elétrica em energia mecânica por meio da interação de campos magnéticos.",
+    caracteristicas: "Existem motores de corrente alternada e contínua, com diferentes construções e aplicações."
   },
   {
-    nome: "capacidades",
-    palavras: [
-      "o que voce faz",
-      "quais suas funcoes",
-      "o que consegue fazer",
-      "suas capacidades",
-      "como voce pode ajudar"
-    ]
+    assunto: "motor trifasico",
+    palavras: ["motor trifasico", "motores trifasicos"],
+    funcionamento: "O motor trifásico utiliza três fases de corrente alternada para produzir um campo magnético girante que movimenta o rotor.",
+    caracteristicas: "É muito utilizado na indústria por sua robustez e eficiência."
   },
   {
-    nome: "agradecimento",
-    palavras: [
-      "obrigado",
-      "obrigada",
-      "agradeco",
-      "valeu"
-    ]
+    assunto: "inversor de frequencia",
+    palavras: ["inversor de frequencia", "inversores de frequencia"],
+    funcionamento: "O inversor de frequência controla a velocidade de um motor variando a frequência e a tensão fornecidas.",
+    caracteristicas: "Seus principais estágios são retificação, barramento CC e inversão por PWM."
   },
   {
-    nome: "despedida",
-    palavras: [
-      "tchau",
-      "ate mais",
-      "ate logo",
-      "encerrar conversa"
-    ]
+    assunto: "soft starter",
+    palavras: ["soft starter", "soft starters"],
+    funcionamento: "A soft starter controla a tensão durante a partida e a parada de um motor, proporcionando aceleração e desaceleração suaves.",
+    caracteristicas: "Ajuda a reduzir a corrente de partida e os impactos mecânicos."
   },
   {
-    nome: "estudos",
-    palavras: [
-      "modo estudos",
-      "vamos estudar",
-      "iniciar estudos",
-      "ajuda nos estudos"
-    ]
+    assunto: "clp",
+    palavras: ["clp", "controlador logico programavel"],
+    funcionamento: "O CLP recebe sinais de entrada, executa um programa e controla suas saídas.",
+    caracteristicas: "É utilizado na automação industrial com sensores, botoeiras e atuadores."
+  },
+  {
+    assunto: "partida de motores",
+    palavras: ["partida direta", "estrela triangulo", "partida de motores"],
+    funcionamento: "Os métodos de partida determinam como um motor recebe energia para começar a funcionar.",
+    caracteristicas: "Entre os métodos estão partida direta, reversão, estrela-triângulo e soft starter."
+  },
+  {
+    assunto: "calorimetria",
+    palavras: ["calorimetria", "calor especifico", "trocas de calor"],
+    funcionamento: "A calorimetria estuda as trocas de energia térmica entre corpos.",
+    caracteristicas: "Uma fórmula importante é Q = m × c × ΔT."
+  },
+  {
+    assunto: "termodinamica",
+    palavras: ["termodinamica", "energia interna", "primeira lei"],
+    funcionamento: "A termodinâmica estuda as relações entre calor, trabalho, temperatura e energia interna.",
+    caracteristicas: "A primeira lei da termodinâmica representa a conservação da energia."
   }
 ];
 
-function identificarIntencao(texto) {
-  for (const intencao of intencoes) {
-    if (
-      intencao.palavras.some(palavra =>
-        texto.includes(palavra)
-      )
-    ) {
-      return intencao.nome;
-    }
-  }
-
-  return "desconhecida";
-}
-
-// ======================================
-// IDENTIFICAÇÃO DE ASSUNTOS
-// ======================================
-
-const assuntos = [
-  {
-    nome: "motor eletrico",
-    palavras: ["motor eletrico", "motores eletricos"]
-  },
-  {
-    nome: "motor trifasico",
-    palavras: ["motor trifasico", "motores trifasicos"]
-  },
-  {
-    nome: "inversor de frequencia",
-    palavras: ["inversor de frequencia", "inversores de frequencia"]
-  },
-  {
-    nome: "soft starter",
-    palavras: ["soft starter", "soft starters"]
-  },
-  {
-    nome: "clp",
-    palavras: ["clp", "controlador logico programavel"]
-  },
-  {
-    nome: "partida de motores",
-    palavras: ["partida direta", "estrela triangulo", "partida de motores"]
-  },
-  {
-    nome: "calorimetria",
-    palavras: ["calorimetria", "calor especifico", "trocas de calor"]
-  },
-  {
-    nome: "termodinamica",
-    palavras: ["termodinamica", "energia interna", "primeira lei"]
-  }
-];
-
+// Identifica o assunto
 function identificarAssunto(texto) {
-  for (const assunto of assuntos) {
-    if (
-      assunto.palavras.some(palavra =>
-        texto.includes(palavra)
-      )
-    ) {
-      return assunto.nome;
+  for (const item of conhecimentos) {
+    if (item.palavras.some(p => texto.includes(p))) {
+      return item;
     }
   }
 
   return null;
 }
 
-// ======================================
-// BASE DE CONHECIMENTO
-// ======================================
+// Recupera o contexto anterior
+function recuperarContexto(historico) {
+  if (!Array.isArray(historico)) return null;
 
-const conhecimento = {
-  "motor eletrico": {
-    funcionamento:
-      "Um motor elétrico transforma energia elétrica em energia mecânica por meio da interação de campos magnéticos.",
+  for (let i = historico.length - 1; i >= 0; i--) {
+    const item = historico[i] || {};
+    const papel = item.role || item.sender || "";
 
-    caracteristicas:
-      "Os motores elétricos podem ser classificados conforme alimentação, construção, princípio de funcionamento e aplicação."
-  },
+    if (papel === "user") {
+      const texto = normalizar(item.content || item.text || "");
+      const assunto = identificarAssunto(texto);
 
-  "motor trifasico": {
-    funcionamento:
-      "O motor trifásico utiliza três fases de corrente alternada para produzir um campo magnético girante que movimenta o rotor.",
-
-    caracteristicas:
-      "É muito utilizado na indústria por sua robustez, eficiência e capacidade de operar com cargas elevadas."
-  },
-
-  "inversor de frequencia": {
-    funcionamento:
-      "O inversor de frequência controla a velocidade de motores elétricos, variando a frequência e a tensão fornecidas ao motor.",
-
-    caracteristicas:
-      "Seus principais estágios são retificação, barramento de corrente contínua e inversão por PWM."
-  },
-
-  "soft starter": {
-    funcionamento:
-      "A soft starter realiza a partida e a parada suave de motores elétricos, controlando a tensão aplicada durante esses processos.",
-
-    caracteristicas:
-      "Ajuda a reduzir a corrente de partida e os impactos mecânicos durante a aceleração e desaceleração."
-  },
-
-  "clp": {
-    funcionamento:
-      "O CLP é um controlador eletrônico industrial que recebe sinais de entrada, executa um programa e controla suas saídas.",
-
-    caracteristicas:
-      "Pode trabalhar com sensores, botoeiras, contatores, motores e outros dispositivos de automação."
-  },
-
-  "partida de motores": {
-    funcionamento:
-      "Os métodos de partida controlam como o motor recebe energia elétrica para iniciar seu funcionamento.",
-
-    caracteristicas:
-      "Entre os métodos mais conhecidos estão partida direta, reversão, estrela-triângulo e partida por soft starter."
-  },
-
-  "calorimetria": {
-    funcionamento:
-      "A calorimetria estuda as trocas de energia térmica entre corpos e sistemas.",
-
-    caracteristicas:
-      "O calor sensível pode ser calculado pela expressão Q = m · c · ΔT."
-  },
-
-  "termodinamica": {
-    funcionamento:
-      "A termodinâmica estuda as relações entre calor, trabalho, temperatura e energia interna.",
-
-    caracteristicas:
-      "A primeira lei da termodinâmica representa a conservação da energia em um sistema."
-  }
-};
-
-// ======================================
-// RESPOSTAS CONTEXTUAIS
-// ======================================
-
-function respostaContextual(mensagem, historico = []) {
-  const texto = normalizar(mensagem);
-
-  let assunto = identificarAssunto(texto);
-
-  if (!assunto && Array.isArray(historico)) {
-    for (let i = historico.length - 1; i >= 0; i--) {
-      const item = historico[i];
-
-      if (
-        item &&
-        (item.role === "user" || item.sender === "user")
-      ) {
-        assunto = identificarAssunto(
-          normalizar(item.content || item.text || "")
-        );
-
-        if (assunto) break;
-      }
+      if (assunto) return assunto;
     }
   }
 
-  if (!assunto || !conhecimento[assunto]) {
-    return null;
-  }
-
-  const base = conhecimento[assunto];
-
-  if (texto.includes("funcionamento") || texto.includes("funciona")) {
-    return base.funcionamento;
-  }
-
-  if (
-    texto.includes("caracteristica") ||
-    texto.includes("caracteristicas")
-  ) {
-    return base.caracteristicas;
-  }
-
-  return `${base.funcionamento}\n\nCaracterísticas: ${base.caracteristicas}`;
+  return null;
 }
 
-// ======================================
-// MOTOR DE RESPOSTAS
-// ======================================
+// Respostas contextuais
+function respostaTecnica(texto, historico) {
+  const assunto =
+    identificarAssunto(texto) || recuperarContexto(historico);
 
-function responder(mensagem, historico = []) {
+  if (!assunto) return null;
+
+  if (texto.includes("funcionamento") || texto.includes("funciona")) {
+    return assunto.funcionamento;
+  }
+
+  if (texto.includes("caracteristica")) {
+    return assunto.caracteristicas;
+  }
+
+  return assunto.funcionamento + "\n\nCaracterísticas: " +
+    assunto.caracteristicas;
+}
+
+// Respostas principais
+function responder(mensagem, historico) {
   const texto = normalizar(mensagem);
-  const intencao = identificarIntencao(texto);
 
-  switch (intencao) {
-    case "identidade":
-      return "Sou o JARVIS 6.0, seu assistente virtual pessoal. Fui desenvolvido para auxiliar em conversas, estudos, organização e conhecimentos técnicos.";
-
-    case "capacidades":
-      return "Posso responder perguntas, reconhecer assuntos, manter contexto da conversa, auxiliar nos estudos e executar comandos personalizados salvos no seu dispositivo.";
-
-    case "agradecimento":
-      return "Disponha! Estou pronto para ajudar no que precisar.";
-
-    case "despedida":
-      return "Até mais! Estarei disponível quando você voltar.";
-
-    case "estudos":
-      return "Modo de estudos iniciado! Podemos trabalhar com eletroeletrônica, eletricidade, automação industrial, física e matemática.";
-
-    default:
-      break;
+  if (!texto) {
+    return "Não recebi uma mensagem. Como posso ajudar?";
   }
 
   if (
-    texto.includes("bom dia") ||
-    texto.includes("boa tarde") ||
-    texto.includes("boa noite")
+    texto.includes("quem e voce") ||
+    texto.includes("qual sua identidade") ||
+    texto.includes("se apresente")
   ) {
-    const hora = new Date().getHours();
+    return "Sou o JARVIS 7.0, seu assistente virtual pessoal. Posso conversar, reconhecer assuntos, auxiliar nos estudos e executar comandos disponíveis no aplicativo.";
+  }
 
-    if (hora < 12) return "Bom dia! Todos os sistemas estão operacionais.";
-    if (hora < 18) return "Boa tarde! Estou pronto para ajudar.";
+  if (
+    texto.includes("o que voce faz") ||
+    texto.includes("suas capacidades") ||
+    texto.includes("quais suas funcoes")
+  ) {
+    return "Posso responder perguntas programadas, reconhecer assuntos técnicos, recuperar contexto da conversa e auxiliar em estudos de eletroeletrônica, física e matemática.";
+  }
+
+  if (
+    texto === "oi" ||
+    texto === "ola" ||
+    texto.startsWith("ola jarvis") ||
+    texto.startsWith("oi jarvis")
+  ) {
+    return "Olá! Sistemas iniciados. Estou pronto para ajudar.";
+  }
+
+  if (texto.includes("bom dia")) {
+    return "Bom dia! Todos os sistemas estão operacionais.";
+  }
+
+  if (texto.includes("boa tarde")) {
+    return "Boa tarde! Estou pronto para ajudar.";
+  }
+
+  if (texto.includes("boa noite")) {
     return "Boa noite! Estou à disposição.";
   }
 
-  const contextual = respostaContextual(mensagem, historico);
-
-  if (contextual) {
-    return contextual;
+  if (
+    texto.includes("obrigado") ||
+    texto.includes("obrigada") ||
+    texto === "valeu"
+  ) {
+    return "Disponha! Estou pronto para ajudar.";
   }
 
-  if (texto.includes("data de hoje") || texto === "que dia e hoje") {
-    return `Hoje é ${new Date().toLocaleDateString("pt-BR")}.`;
+  if (
+    texto.includes("iniciar estudos") ||
+    texto.includes("modo estudos")
+  ) {
+    return "Modo de estudos ativado! Podemos estudar eletroeletrônica, automação, física e matemática.";
+  }
+
+  if (
+    texto.includes("que dia e hoje") ||
+    texto.includes("data de hoje")
+  ) {
+    return "Hoje é " + new Date().toLocaleDateString("pt-BR") + ".";
   }
 
   if (texto.includes("que horas") || texto === "horario atual") {
-    return `Agora são ${new Date().toLocaleTimeString("pt-BR")}.`;
+    return "Agora são " + new Date().toLocaleTimeString("pt-BR") + ".";
   }
 
-  return "Entendi sua mensagem. Ainda não tenho uma resposta específica para esse assunto, mas posso ajudar se você formular a pergunta de outra maneira.";
+  const tecnica = respostaTecnica(texto, historico);
+
+  if (tecnica) return tecnica;
+
+  return "Entendi sua mensagem. Ainda não tenho uma resposta específica para esse assunto. Pode explicar de outra maneira?";
 }
 
-// ======================================
-// API DE CONVERSAÇÃO
-// ======================================
-
+// API de conversa
 app.post("/api/chat", (req, res) => {
   try {
-    const { message, historico, history } = req.body || {};
+    const body = req.body || {};
 
-    const mensagens = Array.isArray(history)
-      ? history
-      : Array.isArray(historico)
-        ? historico
+    const historico = Array.isArray(body.history)
+      ? body.history
+      : Array.isArray(body.historico)
+        ? body.historico
         : [];
 
-    let pergunta = message;
+    let mensagem = body.message;
 
-    if (!pergunta && mensagens.length) {
-      const ultima = mensagens[mensagens.length - 1];
+    if (typeof mensagem !== "string" || !mensagem.trim()) {
+      for (let i = historico.length - 1; i >= 0; i--) {
+        const item = historico[i] || {};
+        const papel = item.role || item.sender;
 
-      pergunta = ultima.content || ultima.text || "";
+        if (papel === "user") {
+          mensagem = item.content || item.text;
+          break;
+        }
+      }
     }
 
-    if (!pergunta || typeof pergunta !== "string") {
+    if (typeof mensagem !== "string" || !mensagem.trim()) {
       return res.status(400).json({
-        error: "Envie uma mensagem válida."
+        status: "error",
+        error: "Mensagem inválida."
       });
     }
 
-    const reply = responder(pergunta, mensagens);
+    const reply = responder(mensagem, historico);
 
     return res.json({
+      status: "success",
       reply,
       resposta: reply,
-      status: "success",
-      versao: "6.0"
+      versao: "7.0"
     });
 
   } catch (erro) {
-    console.error("Erro no JARVIS:", erro);
+    console.error("Erro na conversa:", erro);
 
     return res.status(500).json({
-      error: "Ocorreu um erro interno ao processar sua mensagem."
+      status: "error",
+      error: "Erro interno ao processar a mensagem."
     });
   }
 });
 
-// ======================================
-// INICIALIZAÇÃO
-// ======================================
+// Tratamento de rotas inexistentes
+app.use((req, res) => {
+  res.status(404).json({
+    error: "Rota não encontrada."
+  });
+});
 
+// Inicialização
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("--------------------------------");
-  console.log("       JARVIS 6.0");
-  console.log("--------------------------------");
-  console.log("Status: OPERACIONAL");
-  console.log(`Porta: ${PORT}`);
-  console.log("Sistema contextual iniciado.");
+  console.log("================================");
+  console.log("JARVIS 7.0 INICIADO");
+  console.log("Servidor operacional");
+  console.log("Porta: " + PORT);
+  console.log("================================");
 });
