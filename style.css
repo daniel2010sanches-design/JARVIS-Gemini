@@ -450,3 +450,142 @@ footer p {
     scroll-behavior: auto !important;
   }
 }
+
+/* =================================
+   JARVIS 9.0 - CENTRAL DE COMANDOS
+================================= */
+
+.command-center {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 15px;
+  box-shadow: 0 8px 30px #0004;
+}
+
+.command-center h2,
+.command-list-area h3 {
+  color: var(--cyan);
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.command-center .chat-heading {
+  padding: 0;
+}
+
+.command-center .hint {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+
+.command-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.command-form label {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.command-form input,
+.command-form textarea {
+  width: 100%;
+  padding: 12px;
+  color: #e8f6ff;
+  background: #030c16;
+  border: 1px solid #27506a;
+  border-radius: 10px;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+}
+
+.command-form textarea {
+  resize: vertical;
+  min-height: 75px;
+}
+
+.command-form input:focus,
+.command-form textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 10px #48dfff22;
+}
+
+.command-form .send {
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+.command-list-area {
+  margin-top: 22px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.command-list-area h3 {
+  margin-bottom: 8px;
+}
+
+.command-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.command-item {
+  padding: 12px;
+  background: rgba(13, 48, 70, .65);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  overflow-wrap: anywhere;
+}
+
+.command-item strong {
+  display: block;
+  color: var(--cyan);
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.command-item p {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.command-delete {
+  margin-top: 10px;
+  padding: 7px 12px;
+  background: #351923;
+  border: 1px solid #a84961;
+  border-radius: 8px;
+  color: #ffb8c7;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.command-delete:active {
+  transform: scale(.96);
+}
+
+@media (max-width: 380px) {
+  .command-center {
+    padding: 12px;
+  }
+
+  .command-form input,
+  .command-form textarea {
+    font-size: 12px;
+  }
+}
