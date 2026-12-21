@@ -8,25 +8,55 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json({ limit: "1mb" }));
-
-// Arquivos da aplicação
 app.use(express.static(__dirname));
 
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "index.html"));
 });
 
-// Estado do servidor
+// ==========================================
+// CONFIGURAÇÃO DO JARVIS 9.1
+// ==========================================
+
+const VERSAO = "9.1";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+let geminiClient = null;
+
+async function obterGemini() {
+  if (!process.env.GEMINI_API_KEY) {
+    return null;
+  }
+
+  if (!geminiClient) {
+    const { GoogleGenAI } = await import("@google/genai");
+
+    geminiClient = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY
+    });
+  }
+
+  return geminiClient;
+}
+
+// ==========================================
+// STATUS DO SERVIDOR
+// ==========================================
+
 app.get("/api/status", (req, res) => {
   res.json({
     nome: "JARVIS",
-    versao: "7.0",
+    versao: VERSAO,
     status: "operacional",
+    geminiConfigurado: Boolean(process.env.GEMINI_API_KEY),
     horario: new Date().toISOString()
   });
 });
 
-// Normalização
+// ==========================================
+// NORMALIZAÇÃO
+// ==========================================
+
 function normalizar(texto) {
   return String(texto || "")
     .toLowerCase()
@@ -43,7 +73,10 @@ function normalizar(texto) {
     .replace(/\bblz\b/g, "beleza");
 }
 
-// Base de conhecimentos
+// ==========================================
+// BASE DE CONHECIMENTOS
+// ==========================================
+
 const conhecimentos = [
   {
     assunto: "motor eletrico",
@@ -95,7 +128,6 @@ const conhecimentos = [
   }
 ];
 
-// Identifica o assunto
 function identificarAssunto(texto) {
   for (const item of conhecimentos) {
     if (item.palavras.some(p => texto.includes(p))) {
@@ -106,7 +138,6 @@ function identificarAssunto(texto) {
   return null;
 }
 
-// Recupera o contexto anterior
 function recuperarContexto(historico) {
   if (!Array.isArray(historico)) return null;
 
@@ -115,8 +146,9 @@ function recuperarContexto(historico) {
     const papel = item.role || item.sender || "";
 
     if (papel === "user") {
-      const texto = normalizar(item.content || item.text || "");
-      const assunto = identificarAssunto(texto);
+      const assunto = identificarAssunto(
+        normalizar(item.content || item.text || "")
+      );
 
       if (assunto) return assunto;
     }
@@ -125,7 +157,6 @@ function recuperarContexto(historico) {
   return null;
 }
 
-// Respostas contextuais
 function respostaTecnica(texto, historico) {
   const assunto =
     identificarAssunto(texto) || recuperarContexto(historico);
@@ -140,24 +171,25 @@ function respostaTecnica(texto, historico) {
     return assunto.caracteristicas;
   }
 
-  return assunto.funcionamento + "\n\nCaracterísticas: " +
-    assunto.caracteristicas;
+  return assunto.funcionamento +
+    "\n\nCaracterísticas: " + assunto.caracteristicas;
 }
 
-// Respostas principais
-function responder(mensagem, historico) {
+// ==========================================
+// RESPOSTAS LOCAIS
+// ==========================================
+
+function responderLocal(mensagem, historico) {
   const texto = normalizar(mensagem);
 
-  if (!texto) {
-    return "Não recebi uma mensagem. Como posso ajudar?";
-  }
+  if (!texto) return null;
 
   if (
     texto.includes("quem e voce") ||
     texto.includes("qual sua identidade") ||
     texto.includes("se apresente")
   ) {
-    return "Sou o JARVIS 7.0, seu assistente virtual pessoal. Posso conversar, reconhecer assuntos, auxiliar nos estudos e executar comandos disponíveis no aplicativo.";
+    return "Sou o JARVIS 9.1, seu assistente virtual pessoal. Estou preparado para conversar, auxiliar nos estudos e utilizar recursos inteligentes.";
   }
 
   if (
@@ -165,7 +197,7 @@ function responder(mensagem, historico) {
     texto.includes("suas capacidades") ||
     texto.includes("quais suas funcoes")
   ) {
-    return "Posso responder perguntas programadas, reconhecer assuntos técnicos, recuperar contexto da conversa e auxiliar em estudos de eletroeletrônica, física e matemática.";
+    return "Posso conversar, auxiliar nos estudos, reconhecer assuntos técnicos, utilizar comandos personalizados e responder perguntas.";
   }
 
   if (
@@ -215,15 +247,116 @@ function responder(mensagem, historico) {
     return "Agora são " + new Date().toLocaleTimeString("pt-BR") + ".";
   }
 
-  const tecnica = respostaTecnica(texto, historico);
-
-  if (tecnica) return tecnica;
-
-  return "Entendi sua mensagem. Ainda não tenho uma resposta específica para esse assunto. Pode explicar de outra maneira?";
+  return respostaTecnica(texto, historico);
 }
 
-// API de conversa
-app.post("/api/chat", (req, res) => {
+// ==========================================
+// PREPARAÇÃO DO HISTÓRICO PARA O GEMINI
+// ==========================================
+
+function prepararHistorico(historico, mensagem) {
+  if (!Array.isArray(historico)) {
+    historico = [];
+  }
+
+  const mensagens = historico
+    .slice(-12)
+    .map(item => {
+      const papel = String(item.role || item.sender || "").toLowerCase();
+
+      const role = papel === "user"
+        ? "user"
+        : ["assistant", "model", "jarvis", "bot"].includes(papel)
+          ? "model"
+          : null;
+
+      const texto = String(item.content || item.text || "").trim();
+
+      if (!role || !texto) return null;
+
+      return {
+        role,
+        parts: [{ text: texto.slice(0, 3000) }]
+      };
+    })
+    .filter(Boolean);
+
+  // Evita enviar a mensagem atual duas vezes.
+  const ultima = mensagens[mensagens.length - 1];
+
+  if (
+    !ultima ||
+    ultima.role !== "user" ||
+    ultima.parts[0].text !== mensagem.trim()
+  ) {
+    mensagens.push({
+      role: "user",
+      parts: [{ text: mensagem.trim().slice(0, 4000) }]
+    });
+  }
+
+  // O Gemini espera que a conversa comece com uma mensagem do usuário.
+  while (mensagens.length && mensagens[0].role !== "user") {
+    mensagens.shift();
+  }
+
+  // Agrupa mensagens consecutivas do mesmo papel.
+  const resultado = [];
+
+  for (const item of mensagens) {
+    const anterior = resultado[resultado.length - 1];
+
+    if (anterior && anterior.role === item.role) {
+      anterior.parts[0].text += "\n" + item.parts[0].text;
+    } else {
+      resultado.push(item);
+    }
+  }
+
+  return resultado;
+}
+
+// ==========================================
+// INTEGRAÇÃO COM GEMINI
+// ==========================================
+
+async function responderGemini(mensagem, historico) {
+  const ai = await obterGemini();
+
+  if (!ai) return null;
+
+  const contents = prepararHistorico(historico, mensagem);
+
+  const resposta = await ai.models.generateContent({
+    model: GEMINI_MODEL,
+    contents,
+    config: {
+      systemInstruction:
+        "Você é o JARVIS, um assistente virtual em português brasileiro. " +
+        "Seja educado, claro, útil e objetivo. " +
+        "Explique assuntos técnicos de forma didática. " +
+        "Não invente informações quando não souber a resposta. " +
+        "Considere o contexto da conversa. " +
+        "Em assuntos de segurança elétrica, priorize orientações seguras e responsáveis.",
+      temperature: 0.7,
+      maxOutputTokens: 800
+    }
+  });
+
+  const texto = resposta.text;
+
+  if (!texto || !texto.trim()) {
+    throw new Error("O Gemini não retornou texto.");
+  }
+
+  return texto.trim();
+}
+
+// ==========================================
+// API DE CONVERSA
+// ==========================================
+
+app.post("/api/chat", async (req, res) => {
   try {
     const body = req.body || {};
 
@@ -254,13 +387,39 @@ app.post("/api/chat", (req, res) => {
       });
     }
 
-    const reply = responder(mensagem, historico);
+    if (mensagem.length > 4000) {
+      return res.status(413).json({
+        status: "error",
+        error: "A mensagem ultrapassa o limite permitido."
+      });
+    }
+
+    // Primeiro tenta uma resposta local.
+    let reply = responderLocal(mensagem, historico);
+    let origem = "local";
+
+    // Se não houver resposta local, tenta o Gemini.
+    if (!reply && process.env.GEMINI_API_KEY) {
+      try {
+        reply = await responderGemini(mensagem, historico);
+        origem = "gemini";
+      } catch (erroGemini) {
+        console.error("Falha na integração Gemini:", erroGemini.message);
+      }
+    }
+
+    // Alternativa quando o Gemini não está configurado ou disponível.
+    if (!reply) {
+      reply = "Entendi sua mensagem. No momento, não consegui consultar o Gemini. Tente novamente mais tarde ou reformule sua pergunta.";
+      origem = "fallback";
+    }
 
     return res.json({
       status: "success",
       reply,
       resposta: reply,
-      versao: "7.0"
+      versao: VERSAO,
+      origem
     });
 
   } catch (erro) {
@@ -273,18 +432,26 @@ app.post("/api/chat", (req, res) => {
   }
 });
 
-// Tratamento de rotas inexistentes
+// ==========================================
+// TRATAMENTO DE ROTAS
+// ==========================================
+
 app.use((req, res) => {
   res.status(404).json({
     error: "Rota não encontrada."
   });
 });
 
-// Inicialização
+// ==========================================
+// INICIALIZAÇÃO
+// ==========================================
+
 app.listen(PORT, "0.0.0.0", () => {
   console.log("================================");
-  console.log("JARVIS 7.0 INICIADO");
+  console.log("JARVIS 9.1 INICIADO");
   console.log("Servidor operacional");
+  console.log("Gemini configurado: " +
+    Boolean(process.env.GEMINI_API_KEY));
   console.log("Porta: " + PORT);
   console.log("================================");
 });
