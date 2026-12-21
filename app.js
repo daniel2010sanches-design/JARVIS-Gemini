@@ -14,7 +14,11 @@ const messages = $("messages");
 const MEMORY_KEY = "jarvis_memoria_v2";
 const HISTORY_KEY = "jarvis_historico_v4";
 const COMMANDS_KEY = "jarvis_comandos_v5";
-
+console.log("JARVIS: elementos encontrados", {
+  form: !!form,
+  input: !!input,
+  messages: !!messages
+});
 let history = [];
 let deferredInstall = null;
 let recognition = null;
