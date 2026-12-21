@@ -19,6 +19,13 @@ console.log("JARVIS: elementos encontrados", {
   input: !!input,
   messages: !!messages
 });
+setTimeout(() => {
+  alert(
+    "Formulário: " + !!form +
+    "\nCampo: " + !!input +
+    "\nMensagens: " + !!messages
+  );
+}, 2000);
 let history = [];
 let deferredInstall = null;
 let recognition = null;
