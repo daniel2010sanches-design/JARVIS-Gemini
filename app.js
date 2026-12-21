@@ -1,1266 +1,683 @@
 
 "use strict";
 
-// ==========================================
-// JARVIS 9.0 - NÚCLEO PRINCIPAL
-// ==========================================
+/* ==========================================
+   JARVIS 10.0 - NÚCLEO PRINCIPAL
+========================================== */
 
-const $ = id => document.getElementById(id);
+(() => {
+  const $ = id => document.getElementById(id);
 
-const form = $("chatForm");
-const input = $("prompt");
-const messages = $("messages");
+  const MEMORY_KEY = "jarvis_memoria_v3";
+  const HISTORY_KEY = "jarvis_historico_v5";
+  const COMMANDS_KEY = "jarvis_comandos_v6";
 
-const MEMORY_KEY = "jarvis_memoria_v2";
-const HISTORY_KEY = "jarvis_historico_v4";
-const COMMANDS_KEY = "jarvis_comandos_v5";
-console.log("JARVIS: elementos encontrados", {
-  form: !!form,
-  input: !!input,
-  messages: !!messages
-});
-setTimeout(() => {
-  alert(
-    "Formulário: " + !!form +
-    "\nCampo: " + !!input +
-    "\nMensagens: " + !!messages
-  );
-}, 2000);
-let history = [];
-let deferredInstall = null;
-let recognition = null;
-let listening = false;
+  const form = $("chatForm");
+  const input = $("prompt");
+  const messages = $("messages");
+  const sendButton = $("sendButton");
 
-// ==========================================
-// NORMALIZAÇÃO
-// ==========================================
+  let history = [];
+  let commands = [];
+  let isSending = false;
+  let recognition = null;
+  let deferredInstallPrompt = null;
 
-function normalize(text = "") {
-  return String(text)
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\w\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/\bvc\b/g, "voce")
-    .replace(/\bvcs\b/g, "voces")
-    .replace(/\boq\b/g, "o que")
-    .replace(/\bpq\b/g, "porque")
-    .replace(/\btbm\b/g, "tambem")
-    .replace(/\bpfv\b/g, "por favor")
-    .replace(/\bblz\b/g, "beleza")
-    .trim();
-}
+  /* ==========================================
+     PROTEÇÃO DOS FORMULÁRIOS
+  ========================================== */
 
-// ==========================================
-// MEMÓRIA PERSONALIZADA
-// ==========================================
-
-function loadMemory() {
-  try {
-    const data = JSON.parse(
-      localStorage.getItem(MEMORY_KEY) || "[]"
-    );
-
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveMemory(memory) {
-  try {
-    localStorage.setItem(
-      MEMORY_KEY,
-      JSON.stringify(memory)
-    );
-
-    updateDashboard();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// ==========================================
-// COMANDOS PERSONALIZADOS
-// ==========================================
-
-function loadCustomCommands() {
-  try {
-    const data = JSON.parse(
-      localStorage.getItem(COMMANDS_KEY) || "[]"
-    );
-
-    if (!Array.isArray(data)) return [];
-
-    return data.filter(item =>
-      item &&
-      typeof item.trigger === "string" &&
-      typeof item.reply === "string"
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveCustomCommands(commands) {
-  try {
-    localStorage.setItem(
-      COMMANDS_KEY,
-      JSON.stringify(commands)
-    );
-
-    updateCommandCenter();
-    return true;
-  } catch (error) {
-    console.error("Erro ao salvar comandos:", error);
-    return false;
-  }
-}
-
-// ==========================================
-// CENTRAL DE COMANDOS - INTERFACE
-// ==========================================
-
-function updateCommandCenter() {
-  const list = $("commandList");
-  const count = $("commandCount");
-
-  if (!list || !count) return;
-
-  const commands = loadCustomCommands();
-
-  count.textContent =
-    commands.length === 1
-      ? "1 comando cadastrado"
-      : `${commands.length} comandos cadastrados`;
-
-  list.replaceChildren();
-
-  if (!commands.length) {
-    const empty = document.createElement("p");
-    empty.className = "hint";
-    empty.textContent = "Nenhum comando cadastrado ainda.";
-    list.append(empty);
+  if (!form || !input || !messages) {
+    console.error("JARVIS: elementos principais não encontrados.");
     return;
   }
 
-  commands.forEach(command => {
-    const item = document.createElement("article");
-    item.className = "command-item";
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+  });
 
-    const trigger = document.createElement("strong");
-    trigger.textContent = `Quando eu disser: "${command.trigger}"`;
+  const commandForm = $("commandForm");
 
-    const reply = document.createElement("p");
-    reply.textContent = `Resposta: ${command.reply}`;
+  if (commandForm) {
+    commandForm.addEventListener("submit", event => {
+      event.preventDefault();
+      salvarComando();
+    });
+  }
 
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "command-delete";
-    remove.textContent = "Excluir comando";
-    remove.setAttribute(
-      "aria-label",
-      `Excluir comando ${command.trigger}`
-    );
+  /* ==========================================
+     ARMAZENAMENTO LOCAL
+  ========================================== */
 
-    remove.addEventListener("click", () => {
-      deleteCustomCommand(command.trigger);
+  function carregarJSON(key, fallback) {
+    try {
+      const value = localStorage.getItem(key);
+      return value ? JSON.parse(value) : fallback;
+    } catch (error) {
+      console.error("Erro ao carregar armazenamento:", error);
+      return fallback;
+    }
+  }
+
+  function salvarJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      console.error("Erro ao salvar armazenamento:", error);
+      return false;
+    }
+  }
+
+  history = carregarJSON(HISTORY_KEY, []);
+  commands = carregarJSON(COMMANDS_KEY, []);
+
+  if (!Array.isArray(history)) history = [];
+  if (!Array.isArray(commands)) commands = [];
+
+  /* ==========================================
+     NORMALIZAÇÃO
+  ========================================== */
+
+  function normalizar(texto) {
+    return String(texto || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+  }
+
+  /* ==========================================
+     INTERFACE DO CHAT
+  ========================================== */
+
+  function adicionarMensagem(role, texto, salvar = true) {
+    const message = document.createElement("div");
+
+    message.className = role === "user"
+      ? "message user-message"
+      : "message jarvis-message";
+
+    const author = document.createElement("div");
+    author.className = "message-author";
+    author.textContent = role === "user" ? "VOCÊ" : "JARVIS";
+
+    const content = document.createElement("div");
+    content.className = "message-content";
+    content.textContent = texto;
+
+    message.append(author, content);
+    messages.appendChild(message);
+
+    messages.scrollTop = messages.scrollHeight;
+
+    if (salvar) {
+      history.push({
+        role,
+        text: texto
+      });
+
+      history = history.slice(-80);
+      salvarJSON(HISTORY_KEY, history);
+    }
+
+    return message;
+  }
+
+  function restaurarHistorico() {
+    messages.replaceChildren();
+
+    if (history.length === 0) {
+      adicionarMensagem(
+        "model",
+        "Olá! Sistemas iniciados. Estou pronto para ajudar.",
+        false
+      );
+      return;
+    }
+
+    history.forEach(item => {
+      if (item && typeof item.text === "string") {
+        adicionarMensagem(item.role, item.text, false);
+      }
+    });
+  }
+
+  function mostrarDigitando() {
+    const message = document.createElement("div");
+    message.className = "message jarvis-message";
+    message.id = "typingMessage";
+    message.textContent = "JARVIS está processando...";
+    messages.appendChild(message);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function removerDigitando() {
+    $("typingMessage")?.remove();
+  }
+
+  /* ==========================================
+     STATUS
+  ========================================== */
+
+  function atualizarStatus(texto, estado = "normal") {
+    const status = $("status");
+
+    if (!status) return;
+
+    status.textContent = texto;
+    status.style.color =
+      estado === "erro" ? "#ff647c" :
+      estado === "sucesso" ? "#35e6a0" :
+      "#00d9ff";
+  }
+
+  function atualizarPainel() {
+    if ($("systemState")) {
+      $("systemState").textContent = "Operacional";
+    }
+
+    if ($("memoryState")) {
+      $("memoryState").textContent = "Ativa";
+    }
+
+    if ($("voiceState")) {
+      $("voiceState").textContent =
+        "speechSynthesis" in window ? "Disponível" : "Indisponível";
+    }
+  }
+
+  /* ==========================================
+     RELÓGIO
+  ========================================== */
+
+  function atualizarRelogio() {
+    const clock = $("clock");
+
+    if (clock) {
+      clock.textContent = new Date().toLocaleTimeString("pt-BR");
+    }
+  }
+
+  atualizarRelogio();
+  setInterval(atualizarRelogio, 1000);
+
+  /* ==========================================
+     VERIFICAÇÃO DO SERVIDOR
+  ========================================== */
+
+  async function verificarServidor() {
+    const connection = $("connectionState");
+
+    try {
+      const response = await fetch("/api/status", {
+        cache: "no-store"
+      });
+
+      if (!response.ok) throw new Error("Servidor indisponível.");
+
+      const data = await response.json();
+
+      if (connection) {
+        connection.textContent = "Conectado";
+      }
+
+      atualizarStatus("Sistemas operacionais", "sucesso");
+
+      if (data.geminiConfigurado) {
+        atualizarStatus("Gemini configurado", "sucesso");
+      } else {
+        atualizarStatus("Gemini não configurado", "erro");
+      }
+
+      return data;
+    } catch (error) {
+      if (connection) {
+        connection.textContent = "Desconectado";
+      }
+
+      atualizarStatus("Servidor indisponível", "erro");
+      return null;
+    }
+  }
+
+  /* ==========================================
+     MEMÓRIA LOCAL
+  ========================================== */
+
+  function salvarMemoria(texto) {
+    const memoria = carregarJSON(MEMORY_KEY, []);
+
+    if (!Array.isArray(memoria)) return;
+
+    memoria.push({
+      texto,
+      data: new Date().toISOString()
     });
 
-    item.append(trigger, reply, remove);
-    list.append(item);
-  });
-}
+    salvarJSON(MEMORY_KEY, memoria.slice(-100));
+  }
 
-// ==========================================
-// CADASTRAR COMANDO PELA INTERFACE
-// ==========================================
+  /* ==========================================
+     COMANDOS PERSONALIZADOS
+  ========================================== */
 
-const commandForm = $("commandForm");
+  function atualizarCentralComandos() {
+    const list = $("commandList");
+    const count = $("commandCount");
 
-if (commandForm) {
-  commandForm.addEventListener("submit", event => {
-    event.preventDefault();
+    if (!list) return;
 
+    list.replaceChildren();
+
+    if (count) {
+      count.textContent = `${commands.length} comandos`;
+    }
+
+    commands.forEach((command, index) => {
+      const item = document.createElement("div");
+      item.className = "command-item";
+
+      const info = document.createElement("div");
+
+      const trigger = document.createElement("p");
+      trigger.textContent = `Quando eu disser: ${command.trigger}`;
+
+      const response = document.createElement("small");
+      response.textContent = `Responder: ${command.response}`;
+
+      info.append(trigger, response);
+
+      const actions = document.createElement("div");
+      actions.className = "command-actions";
+
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.textContent = "Editar";
+
+      edit.addEventListener("click", () => {
+        editarComando(index);
+      });
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Excluir";
+      remove.className = "delete-command";
+
+      remove.addEventListener("click", () => {
+        excluirComando(index);
+      });
+
+      actions.append(edit, remove);
+      item.append(info, actions);
+      list.appendChild(item);
+    });
+  }
+
+  function salvarComando() {
     const triggerInput = $("commandTrigger");
     const responseInput = $("commandResponse");
 
     const trigger = triggerInput.value.trim();
-    const reply = responseInput.value.trim();
+    const response = responseInput.value.trim();
 
-    if (!trigger || !reply) {
-      alert("Preencha o comando e a resposta.");
-      return;
-    }
+    if (!trigger || !response) return;
 
-    const commands = loadCustomCommands();
-
-    const existingIndex = commands.findIndex(item =>
-      normalize(item.trigger) === normalize(trigger)
+    const existente = commands.findIndex(
+      item => normalizar(item.trigger) === normalizar(trigger)
     );
 
-    const newCommand = { trigger, reply };
+    const command = { trigger, response };
 
-    if (existingIndex >= 0) {
-      commands[existingIndex] = newCommand;
+    if (existente >= 0) {
+      commands[existente] = command;
     } else {
-      commands.push(newCommand);
+      commands.push(command);
     }
 
-    if (!saveCustomCommands(commands)) {
-      alert("Não foi possível salvar o comando.");
-      return;
-    }
+    salvarJSON(COMMANDS_KEY, commands);
 
-    commandForm.reset();
+    triggerInput.value = "";
+    responseInput.value = "";
 
-    updateCommandCenter();
-
-    setStatus("Novo comando cadastrado");
-
-    alert(
-      existingIndex >= 0
-        ? "Comando atualizado com sucesso!"
-        : "Novo comando cadastrado com sucesso!"
-    );
-  });
-}
-
-// ==========================================
-// EXCLUIR COMANDO
-// ==========================================
-
-function deleteCustomCommand(trigger) {
-  const confirmed = window.confirm(
-    `Deseja excluir o comando "${trigger}"?`
-  );
-
-  if (!confirmed) return;
-
-  const commands = loadCustomCommands();
-
-  const filtered = commands.filter(item =>
-    normalize(item.trigger) !== normalize(trigger)
-  );
-
-  if (filtered.length === commands.length) {
-    alert("Comando não encontrado.");
-    return;
+    atualizarCentralComandos();
+    atualizarStatus("Comando salvo", "sucesso");
   }
 
-  if (!saveCustomCommands(filtered)) {
-    alert("Não foi possível excluir o comando.");
-    return;
+  function editarComando(index) {
+    const command = commands[index];
+
+    if (!command) return;
+
+    $("commandTrigger").value = command.trigger;
+    $("commandResponse").value = command.response;
+
+    commands.splice(index, 1);
+    salvarJSON(COMMANDS_KEY, commands);
+    atualizarCentralComandos();
+
+    $("commandTrigger").focus();
   }
 
-  updateCommandCenter();
-  setStatus("Comando removido");
+  function excluirComando(index) {
+    if (!commands[index]) return;
 
-  alert("Comando excluído com sucesso.");
-}
+    commands.splice(index, 1);
 
-// ==========================================
-// APRENDER E EXECUTAR COMANDOS POR TEXTO
-// ==========================================
+    salvarJSON(COMMANDS_KEY, commands);
+    atualizarCentralComandos();
+  }
 
-function customCommand(message) {
-  const original = message.trim();
+  function executarComando(texto) {
+    const comando = normalizar(texto);
 
-  const match = original.match(
-    /quando eu disser\s+["“']?(.+?)["”']?\s*,?\s*responda\s+["“']?(.+?)["”']?$/i
-  );
-
-  if (match) {
-    const trigger = match[1]
-      .trim()
-      .replace(/["“”']/g, "");
-
-    const reply = match[2]
-      .trim()
-      .replace(/["“”']/g, "");
-
-    if (!trigger || !reply) {
-      return "Preciso de um comando e uma resposta para aprender.";
-    }
-
-    const commands = loadCustomCommands();
-
-    const index = commands.findIndex(item =>
-      normalize(item.trigger) === normalize(trigger)
+    const encontrado = commands.find(
+      item => normalizar(item.trigger) === comando
     );
 
-    const newCommand = { trigger, reply };
+    return encontrado ? encontrado.response : null;
+  }
 
-    if (index >= 0) {
-      commands[index] = newCommand;
-    } else {
-      commands.push(newCommand);
+  /* ==========================================
+     RESPOSTAS LOCAIS
+  ========================================== */
+
+  function responderLocal(texto) {
+    const mensagem = normalizar(texto);
+
+    const comando = executarComando(texto);
+
+    if (comando) return comando;
+
+    if (/^(oi|ola|bom dia|boa tarde|boa noite|e ai)$/.test(mensagem)) {
+      return "Olá! Estou pronto para ajudar. O que deseja fazer?";
     }
 
-    if (!saveCustomCommands(commands)) {
-      return "Não consegui salvar esse comando.";
+    if (mensagem.includes("quem e voce")) {
+      return "Sou o JARVIS 10.0, seu assistente virtual pessoal com inteligência artificial Gemini.";
     }
 
-    return `Comando aprendido! Quando você disser "${trigger}", responderei: "${reply}"`;
-  }
-
-  const text = normalize(original);
-
-  if (
-    text === "listar comandos" ||
-    text === "quais comandos voce aprendeu"
-  ) {
-    const commands = loadCustomCommands();
-
-    if (!commands.length) {
-      return "Ainda não aprendi comandos personalizados.";
+    if (
+      mensagem.includes("que horas sao") ||
+      mensagem.includes("horas agora")
+    ) {
+      return `Agora são ${new Date().toLocaleTimeString("pt-BR")}.`;
     }
 
-    return "Comandos aprendidos:\n" +
-      commands.map((item, index) =>
-        `${index + 1}. ${item.trigger} → ${item.reply}`
-      ).join("\n");
-  }
-
-  const removeMatch = original.match(
-    /(?:apague|remova|esqueca)\s+comando\s+(.+)/i
-  );
-
-  if (removeMatch) {
-    const target = normalize(removeMatch[1]);
-
-    const commands = loadCustomCommands();
-
-    const filtered = commands.filter(item =>
-      normalize(item.trigger) !== target
-    );
-
-    if (filtered.length === commands.length) {
-      return "Não encontrei esse comando.";
+    if (mensagem.includes("que dia e hoje")) {
+      return `Hoje é ${new Date().toLocaleDateString("pt-BR")}.`;
     }
 
-    if (!saveCustomCommands(filtered)) {
-      return "Não consegui remover esse comando.";
+    return null;
+  }
+
+  /* ==========================================
+     VOZ
+  ========================================== */
+
+  function falar(texto) {
+    if (!("speechSynthesis" in window)) return;
+
+    window.speechSynthesis.cancel();
+
+    const utterance = new SpeechSynthesisUtterance(texto);
+
+    utterance.lang = "pt-BR";
+    utterance.rate = 1;
+    utterance.pitch = 1;
+
+    window.speechSynthesis.speak(utterance);
+  }
+
+  /* ==========================================
+     COMUNICAÇÃO COM GEMINI
+  ========================================== */
+
+  async function enviarMensagem(texto) {
+    if (isSending) return;
+
+    isSending = true;
+
+    if (sendButton) {
+      sendButton.disabled = true;
+      sendButton.textContent = "Aguarde...";
     }
 
-    return "Comando personalizado removido.";
-  }
+    adicionarMensagem("user", texto);
+    salvarMemoria(`Usuário: ${texto}`);
+
+    mostrarDigitando();
+    atualizarStatus("Processando mensagem");
+
+    try {
+      const respostaLocal = responderLocal(texto);
+
+      if (respostaLocal) {
+        removerDigitando();
+        adicionarMensagem("model", respostaLocal);
+        salvarMemoria(`JARVIS: ${respostaLocal}`);
+        falar(respostaLocal);
+        return;
+      }
 
-  const found = loadCustomCommands().find(item =>
-    normalize(item.trigger) === text
-  );
-
-  if (found) {
-    return found.reply;
-  }
-
-  return null;
-}
-
-// ==========================================
-// HISTÓRICO DE CONVERSAS
-// ==========================================
-
-function saveHistory() {
-  try {
-    history = history.slice(-200);
-
-    localStorage.setItem(
-      HISTORY_KEY,
-      JSON.stringify(history)
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Erro ao salvar histórico:", error);
-    return false;
-  }
-}
-
-function loadHistory() {
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem(HISTORY_KEY) || "[]"
-    );
-
-    if (!Array.isArray(saved)) return [];
-
-    return saved
-      .filter(item =>
-        item &&
-        ["user", "assistant"].includes(item.role) &&
-        typeof item.text === "string"
-      )
-      .slice(-200);
-
-  } catch {
-    return [];
-  }
-}
-
-// ==========================================
-// INTERFACE DE MENSAGENS
-// ==========================================
-
-function addMessage(text, who) {
-  const item = document.createElement("article");
-  item.className = `msg ${who}`;
-
-  const label = document.createElement("span");
-  label.className = "who";
-  label.textContent = who === "user" ? "VOCÊ" : "JARVIS";
-
-  const body = document.createElement("p");
-  body.textContent = String(text);
-
-  item.append(label, body);
-  messages.append(item);
-
-  messages.scrollTop = messages.scrollHeight;
-
-  return body;
-}
-
-function restoreHistory() {
-  history = loadHistory();
-
-  history.forEach(item => {
-    addMessage(
-      item.text,
-      item.role === "user" ? "user" : "jarvis"
-    );
-  });
-
-  if (history.length) {
-    setStatus("Histórico recuperado");
-  } else {
-    setStatus("JARVIS operacional");
-  }
-
-  updateDashboard();
-}
-
-// ==========================================
-// INDICADORES DO SISTEMA
-// ==========================================
-
-function setStatus(message) {
-  const element = $("status");
-
-  if (element) {
-    element.textContent = message;
-  }
-}
-
-function updateClock() {
-  const clock = $("clock");
-
-  if (!clock) return;
-
-  const now = new Date();
-
-  clock.textContent =
-    now.toLocaleDateString("pt-BR") +
-    " • " +
-    now.toLocaleTimeString("pt-BR");
-}
-
-async function checkServer() {
-  const connection = $("connectionState");
-  const system = $("systemState");
-
-  if (!connection || !system) return;
-
-  if (!navigator.onLine) {
-    connection.textContent = "Sem internet";
-    system.textContent = "Offline";
-    return;
-  }
-
-  try {
-    const response = await fetch("/api/status", {
-      cache: "no-store"
-    });
-
-    if (!response.ok) {
-      throw new Error("Servidor indisponível");
-    }
-
-    const data = await response.json();
-
-    connection.textContent = "Conectado";
-
-    system.textContent =
-      data.status === "operacional"
-        ? "Operacional"
-        : "Verificar";
-
-  } catch (error) {
-    connection.textContent = "Indisponível";
-    system.textContent = "Verificar";
-  }
-}
-
-function updateDashboard() {
-  const memoryState = $("memoryState");
-  const voiceState = $("voiceState");
-
-  if (memoryState) {
-    memoryState.textContent =
-      `${loadMemory().length} registros`;
-  }
-
-  if (voiceState) {
-    voiceState.textContent =
-      recognition ? "Disponível" : "Não disponível";
-  }
-
-  updateCommandCenter();
-}
-
-// ==========================================
-// MEMÓRIA: COMANDOS LOCAIS
-// ==========================================
-
-function localCommand(message) {
-  const original = message.trim();
-  const text = normalize(original);
-
-  const learnedReply = customCommand(original);
-
-  if (learnedReply !== null) {
-    return learnedReply;
-  }
-
-  let memory = loadMemory();
-
-  const rememberMatch = original.match(
-    /(?:lembre(?:-se)?(?:\s+de)?|guarde|memorize)\s+(?:que\s+)?(.+)/i
-  );
-
-  if (rememberMatch) {
-    const fact = rememberMatch[1]
-      .trim()
-      .replace(/[.!?]+$/, "");
-
-    if (!fact) {
-      return "Qual informação deseja que eu lembre?";
-    }
-
-    memory.push(fact);
-
-    if (saveMemory(memory)) {
-      return `Informação armazenada: ${fact}`;
-    }
-
-    return "Não consegui salvar essa informação.";
-  }
-
-  if (
-    text.includes("o que voce lembra") ||
-    text.includes("o que voce sabe sobre mim") ||
-    text === "minha memoria" ||
-    text === "listar memoria"
-  ) {
-    if (!memory.length) {
-      return "Minha memória ainda está vazia.";
-    }
-
-    return "Informações armazenadas:\n" +
-      memory.map((item, index) =>
-        `${index + 1}. ${item}`
-      ).join("\n");
-  }
-
-  if (
-    text === "esqueca tudo" ||
-    text === "apague toda a memoria" ||
-    text === "limpe minha memoria"
-  ) {
-    saveMemory([]);
-    return "Minha memória pessoal foi apagada.";
-  }
-
-  const forgetMatch = original.match(
-    /(?:esqueca|apague|remova)\s+(.+)/i
-  );
-
-  if (forgetMatch) {
-    const target = normalize(forgetMatch[1]);
-
-    const filtered = memory.filter(item =>
-      !normalize(item).includes(target)
-    );
-
-    if (filtered.length === memory.length) {
-      return "Não encontrei essa informação na memória.";
-    }
-
-    saveMemory(filtered);
-    return "Informação removida da memória.";
-  }
-
-  if (
-    text.includes("que dia e hoje") ||
-    text === "data de hoje"
-  ) {
-    return "Hoje é " +
-      new Date().toLocaleDateString("pt-BR", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric"
-      }) + ".";
-  }
-
-  if (
-    text.includes("que horas sao") ||
-    text === "horas" ||
-    text === "horario atual"
-  ) {
-    return "Agora são " +
-      new Date().toLocaleTimeString("pt-BR") + ".";
-  }
-
-  if (
-    text.includes("quem e voce") ||
-    text.includes("qual sua identidade")
-  ) {
-    return "Sou o JARVIS 9.0, seu assistente virtual pessoal. Estou pronto para ajudar.";
-  }
-
-  if (
-    text.includes("o que voce consegue fazer") ||
-    text.includes("o que voce faz") ||
-    text === "ajuda"
-  ) {
-    return "Posso conversar, cadastrar e executar comandos personalizados, utilizar memória local, recuperar seu histórico, falar por voz e ajudar com assuntos técnicos.";
-  }
-
-  if (
-    text === "ola" ||
-    text === "ola jarvis" ||
-    text === "oi" ||
-    text === "oi jarvis"
-  ) {
-    return "Olá! Todos os sistemas estão prontos.";
-  }
-
-  if (text.includes("bom dia")) {
-    return "Bom dia! Todos os sistemas estão operacionais.";
-  }
-
-  if (text.includes("boa tarde")) {
-    return "Boa tarde! Estou pronto para ajudar.";
-  }
-
-  if (text.includes("boa noite")) {
-    return "Boa noite! Estou à disposição.";
-  }
-
-  if (
-    text.includes("obrigado") ||
-    text.includes("obrigada") ||
-    text === "valeu"
-  ) {
-    return "Disponha! Estou pronto para ajudar.";
-  }
-
-  return null;
-}
-
-// ==========================================
-// VOZ DO JARVIS
-// ==========================================
-
-function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-
-  window.speechSynthesis.cancel();
-
-  const utterance =
-    new SpeechSynthesisUtterance(text);
-
-  utterance.lang = "pt-BR";
-  utterance.rate = 1;
-  utterance.pitch = 0.85;
-
-  const voices = window.speechSynthesis.getVoices();
-
-  const voice = voices.find(item =>
-    item.lang.toLowerCase().startsWith("pt-br")
-  );
-
-  if (voice) {
-    utterance.voice = voice;
-  }
-
-  window.speechSynthesis.speak(utterance);
-}
-
-// ==========================================
-// LIMPAR HISTÓRICO
-// ==========================================
-
-function clearHistory() {
-  const confirmed = window.confirm(
-    "Deseja apagar todo o histórico? A memória e os comandos personalizados serão preservados."
-  );
-
-  if (!confirmed) return;
-
-  history = [];
-
-  localStorage.removeItem(HISTORY_KEY);
-  messages.innerHTML = "";
-
-  addMessage(
-    "Histórico apagado. Minha memória e meus comandos continuam preservados.",
-    "jarvis"
-  );
-
-  setStatus("JARVIS operacional");
-}
-
-// ==========================================
-// PROCESSAMENTO DE MENSAGENS
-// ==========================================
-
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-
-  const message = input.value.trim();
-
-  if (!message) return;
-
-  input.value = "";
-
-  const text = normalize(message);
-
-  if (
-    text === "limpar historico" ||
-    text === "apagar historico" ||
-    text === "apague minhas conversas"
-  ) {
-    addMessage(message, "user");
-    clearHistory();
-    return;
-  }
-
-  addMessage(message, "user");
-
-  history.push({
-    role: "user",
-    text: message
-  });
-
-  saveHistory();
-
-  setStatus("Processando comando...");
-
-  const replyNode = addMessage(
-    "Processando sua solicitação...",
-    "jarvis"
-  );
-
-  try {
-    let reply = localCommand(message);
-
-    if (reply === null) {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
-          message,
-          history: history.slice(-12)
+          message: texto,
+          history: history.slice(0, -1)
         })
       });
 
       const data = await response.json();
 
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Falha na comunicação com o servidor."
-        );
+      if (!response.ok || data.status !== "success") {
+        throw new Error(data.error || "Erro ao consultar o servidor.");
       }
 
-      reply = data.reply || data.resposta;
+      const resposta = data.reply || data.resposta;
 
-      if (!reply) {
+      if (!resposta) {
         throw new Error("O servidor não retornou uma resposta.");
       }
-    }
 
-    replyNode.textContent = reply;
+      removerDigitando();
+      adicionarMensagem("model", resposta);
+      salvarMemoria(`JARVIS: ${resposta}`);
 
-    history.push({
-      role: "assistant",
-      text: reply
-    });
+      atualizarStatus(
+        data.origem === "gemini" ? "Gemini conectado" : "Resposta local",
+        "sucesso"
+      );
 
-    saveHistory();
-    speak(reply);
+      falar(resposta);
 
-    setStatus("JARVIS operacional");
-
-  } catch (error) {
-    console.error("Erro:", error);
-
-    replyNode.textContent =
-      "Não consegui processar sua solicitação. Verifique sua conexão e tente novamente.";
-
-    history.push({
-      role: "assistant",
-      text: replyNode.textContent
-    });
-
-    saveHistory();
-
-    setStatus("Verifique a conexão");
-  }
-
-  updateDashboard();
-});
-
-// ==========================================
-// RECONHECIMENTO DE VOZ
-// ==========================================
-
-const SpeechRecognition =
-  window.SpeechRecognition ||
-  window.webkitSpeechRecognition;
-
-if (SpeechRecognition) {
-  recognition = new SpeechRecognition();
-
-  recognition.lang = "pt-BR";
-  recognition.interimResults = false;
-  recognition.continuous = false;
-
-  recognition.onstart = () => {
-    listening = true;
-    setStatus("Estou ouvindo...");
-  };
-
-  recognition.onresult = event => {
-    const transcript =
-      event.results[0][0].transcript;
-
-    input.value = transcript;
-    input.focus();
-  };
-
-  recognition.onerror = event => {
-    console.error("Erro de voz:", event.error);
-    setStatus("Erro no reconhecimento de voz");
-  };
-
-  recognition.onend = () => {
-    listening = false;
-    setStatus("JARVIS operacional");
-  };
-
-  $("mic").addEventListener("click", () => {
-    if (listening) return;
-
-    try {
-      recognition.start();
     } catch (error) {
-      console.error(error);
-    }
-  });
+      removerDigitando();
 
-} else {
-  $("mic").addEventListener("click", () => {
-    alert("Reconhecimento de voz não disponível neste navegador.");
-  });
-}
+      const aviso =
+        "Não consegui obter uma resposta. Verifique sua conexão e tente novamente.";
 
-// ==========================================
-// INSTALAÇÃO PWA
-// ==========================================
+      adicionarMensagem("model", aviso);
+      atualizarStatus("Falha na comunicação", "erro");
 
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
+      console.error("JARVIS:", error);
 
-  deferredInstall = event;
-  $("install").classList.remove("hidden");
-});
+    } finally {
+      removerDigitando();
+      isSending = false;
 
-$("install").addEventListener("click", async () => {
-  if (!deferredInstall) return;
-
-  deferredInstall.prompt();
-
-  await deferredInstall.userChoice;
-
-  deferredInstall = null;
-  $("install").classList.add("hidden");
-});
-
-// ==========================================
-// CONEXÃO COM A INTERNET
-// ==========================================
-
-window.addEventListener("online", () => {
-  setStatus("Conexão restabelecida");
-  checkServer();
-});
-
-window.addEventListener("offline", () => {
-  setStatus("Sem conexão com a internet");
-
-  const connection = $("connectionState");
-  const system = $("systemState");
-
-  if (connection) connection.textContent = "Offline";
-  if (system) system.textContent = "Offline";
-});
-
-// ==========================================
-// SERVICE WORKER
-// ==========================================
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("/sw.js")
-      .catch(error => {
-        console.error("Err // Capacidades
-  if (
-    text.includes("o que voce consegue fazer") ||
-    text.includes("o que voce faz") ||
-    text === "ajuda"
-  ) {
-    return "Posso conversar, reconhecer comandos personalizados, utilizar memória local, recuperar seu histórico, falar por voz e ajudar com assuntos técnicos.";
-  }
-
-  // Saudações
-  if (
-    text === "ola" ||
-    text === "ola jarvis" ||
-    text === "oi" ||
-    text === "oi jarvis"
-  ) {
-    return "Olá! Todos os sistemas estão prontos.";
-  }
-
-  if (text.includes("bom dia")) {
-    return "Bom dia! Todos os sistemas estão operacionais.";
-  }
-
-  if (text.includes("boa tarde")) {
-    return "Boa tarde! Estou pronto para ajudar.";
-  }
-
-  if (text.includes("boa noite")) {
-    return "Boa noite! Estou à disposição.";
-  }
-
-  if (
-    text.includes("obrigado") ||
-    text.includes("obrigada") ||
-    text === "valeu"
-  ) {
-    return "Disponha! Estou pronto para ajudar.";
-  }
-
-  return null;
-}
-
-// ==========================================
-// VOZ DO JARVIS
-// ==========================================
-
-function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-
-  window.speechSynthesis.cancel();
-
-  const utterance =
-    new SpeechSynthesisUtterance(text);
-
-  utterance.lang = "pt-BR";
-  utterance.rate = 1;
-  utterance.pitch = 0.85;
-
-  const voices = window.speechSynthesis.getVoices();
-
-  const voice = voices.find(item =>
-    item.lang.toLowerCase().startsWith("pt-br")
-  );
-
-  if (voice) {
-    utterance.voice = voice;
-  }
-
-  window.speechSynthesis.speak(utterance);
-}
-
-// ==========================================
-// LIMPAR HISTÓRICO
-// ==========================================
-
-function clearHistory() {
-  const confirmed = window.confirm(
-    "Deseja apagar todo o histórico? A memória e os comandos personalizados serão preservados."
-  );
-
-  if (!confirmed) return;
-
-  history = [];
-
-  localStorage.removeItem(HISTORY_KEY);
-
-  messages.innerHTML = "";
-
-  addMessage(
-    "Histórico apagado. Minha memória e meus comandos continuam preservados.",
-    "jarvis"
-  );
-
-  setStatus("JARVIS operacional");
-}
-
-// ==========================================
-// PROCESSAMENTO DE MENSAGENS
-// ==========================================
-
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-
-  const message = input.value.trim();
-
-  if (!message) return;
-
-  input.value = "";
-
-  const text = normalize(message);
-
-  // Limpar histórico
-  if (
-    text === "limpar historico" ||
-    text === "apagar historico" ||
-    text === "apague minhas conversas"
-  ) {
-    addMessage(message, "user");
-    clearHistory();
-    return;
-  }
-
-  addMessage(message, "user");
-
-  history.push({
-    role: "user",
-    text: message
-  });
-
-  saveHistory();
-
-  setStatus("Processando comando...");
-
-  const replyNode = addMessage(
-    "Processando sua solicitação...",
-    "jarvis"
-  );
-
-  try {
-    let reply = localCommand(message);
-
-    // Consultar servidor
-    if (reply === null) {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message,
-          history: history.slice(-12)
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "Falha na comunicação com o servidor."
-        );
+      if (sendButton) {
+        sendButton.disabled = false;
+        sendButton.textContent = "Enviar";
       }
 
-      reply = data.reply || data.resposta;
-
-      if (!reply) {
-        throw new Error("O servidor não retornou uma resposta.");
-      }
+      input.focus();
     }
-
-    replyNode.textContent = reply;
-
-    history.push({
-      role: "assistant",
-      text: reply
-    });
-
-    saveHistory();
-
-    speak(reply);
-
-    setStatus("JARVIS operacional");
-
-  } catch (error) {
-    console.error("Erro:", error);
-
-    replyNode.textContent =
-      "Não consegui processar sua solicitação. Verifique sua conexão e tente novamente.";
-
-    history.push({
-      role: "assistant",
-      text: replyNode.textContent
-    });
-
-    saveHistory();
-
-    setStatus("Verifique a conexão");
   }
 
-  updateDashboard();
-});
+  form.addEventListener("submit", event => {
+    event.preventDefault();
 
-// ==========================================
-// RECONHECIMENTO DE VOZ
-// ==========================================
+    const texto = input.value.trim();
 
-const SpeechRecognition =
-  window.SpeechRecognition ||
-  window.webkitSpeechRecognition;
+    if (!texto || isSending) return;
 
-if (SpeechRecognition) {
-  recognition = new SpeechRecognition();
+    input.value = "";
+    enviarMensagem(texto);
+  });
 
-  recognition.lang = "pt-BR";
-  recognition.interimResults = false;
-  recognition.continuous = false;
+  /* ==========================================
+     RECONHECIMENTO DE VOZ
+  ========================================== */
 
-  recognition.onstart = () => {
-    listening = true;
-    setStatus("Estou ouvindo...");
-  };
+  function configurarVoz() {
+    const SpeechRecognition =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
 
-  recognition.onresult = event => {
-    const transcript =
-      event.results[0][0].transcript;
+    const mic = $("mic");
 
-    input.value = transcript;
-    input.focus();
-  };
+    if (!SpeechRecognition || !mic) {
+      if ($("voiceState")) {
+        $("voiceState").textContent = "Indisponível";
+      }
+      return;
+    }
 
-  recognition.onerror = event => {
-    console.error("Erro de voz:", event.error);
-    setStatus("Erro no reconhecimento de voz");
-  };
+    recognition = new SpeechRecognition();
+    recognition.lang = "pt-BR";
+    recognition.continuous = false;
+    recognition.interimResults = false;
 
-  recognition.onend = () => {
-    listening = false;
-    setStatus("JARVIS operacional");
-  };
+    mic.addEventListener("click", () => {
+      try {
+        recognition.start();
+      } catch (error) {
+        atualizarStatus("Microfone ocupado", "erro");
+      }
+    });
 
-  $("mic").addEventListener("click", () => {
-    if (listening) return;
+    recognition.onstart = () => {
+      mic.classList.add("listening");
+      atualizarStatus("Ouvindo...");
+    };
 
-    try {
-      recognition.start();
-    } catch (error) {
-      console.error(error);
+    recognition.onresult = event => {
+      const texto = event.results[0][0].transcript;
+
+      input.value = texto;
+      input.focus();
+    };
+
+    recognition.onerror = () => {
+      atualizarStatus("Falha no reconhecimento de voz", "erro");
+    };
+
+    recognition.onend = () => {
+      mic.classList.remove("listening");
+    };
+  }
+
+  /* ==========================================
+     LIMPAR CONVERSA
+  ========================================== */
+
+  $("clearHistory")?.addEventListener("click", () => {
+    history = [];
+
+    salvarJSON(HISTORY_KEY, history);
+
+    restaurarHistorico();
+    atualizarStatus("Conversa limpa", "sucesso");
+  });
+
+  /* ==========================================
+     INSTALAÇÃO PWA
+  ========================================== */
+
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+
+    deferredInstallPrompt = event;
+
+    const button = $("install");
+
+    if (button) button.hidden = false;
+  });
+
+  $("install")?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+
+    deferredInstallPrompt.prompt();
+
+    await deferredInstallPrompt.userChoice;
+
+    deferredInstallPrompt = null;
+    $("install").hidden = true;
+  });
+
+  window.addEventListener("appinstalled", () => {
+    atualizarStatus("JARVIS instalado", "sucesso");
+  });
+
+  /* ==========================================
+     CONEXÃO
+  ========================================== */
+
+  window.addEventListener("online", verificarServidor);
+
+  window.addEventListener("offline", () => {
+    atualizarStatus("Sem conexão com a internet", "erro");
+
+    if ($("connectionState")) {
+      $("connectionState").textContent = "Offline";
     }
   });
 
-} else {
-  $("mic").addEventListener("click", () => {
-    alert("Reconhecimento de voz não disponível neste navegador.");
+  /* ==========================================
+     SERVICE WORKER
+  ========================================== */
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", async () => {
+      try {
+        await navigator.serviceWorker.register("/sw.js");
+        console.log("JARVIS: Service Worker registrado.");
+      } catch (error) {
+        console.error("JARVIS: erro no Service Worker:", error);
+      }
+    });
+  }
+
+  /* ==========================================
+     TRATAMENTO GLOBAL DE ERROS
+  ========================================== */
+
+  window.addEventListener("error", event => {
+    console.error("Erro JavaScript:", event.message);
   });
-}
 
-// ==========================================
-// INSTALAÇÃO PWA
-// ==========================================
-
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-
-  deferredInstall = event;
-
-  $("install").classList.remove("hidden");
-});
-
-$("install").addEventListener("click", async () => {
-  if (!deferredInstall) return;
-
-  deferredInstall.prompt();
-
-  await deferredInstall.userChoice;
-
-  deferredInstall = null;
-
-  $("install").classList.add("hidden");
-});
-
-// ==========================================
-// CONEXÃO COM A INTERNET
-// ==========================================
-
-window.addEventListener("online", () => {
-  setStatus("Conexão restabelecida");
-  checkServer();
-});
-
-window.addEventListener("offline", () => {
-  setStatus("Sem conexão com a internet");
-
-  const connection = $("connectionState");
-  const system = $("systemState");
-
-  if (connection) connection.textContent = "Offline";
-  if (system) system.textContent = "Offline";
-});
-
-// ==========================================
-// SERVICE WORKER
-// ==========================================
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker
-      .register("/sw.js")
-      .catch(error => {
-        console.error("Erro no Service Worker:", error);
-      });
+  window.addEventListener("unhandledrejection", event => {
+    console.error("Erro assíncrono:", event.reason);
   });
-}
 
-// ==========================================
-// INICIALIZAÇÃO DO JARVIS 8.0
-// ==========================================
+  /* ==========================================
+     INICIALIZAÇÃO
+  ========================================== */
 
-function initializeJarvis() {
-  restoreHistory();
+  function inicializar() {
+    restaurarHistorico();
+    atualizarCentralComandos();
+    atualizarPainel();
+    configurarVoz();
+    verificarServidor();
 
-  updateClock();
-  updateDashboard();
+    console.log("JARVIS 10.0 inicializado.");
+  }
 
-  checkServer();
+  inicializar();
 
-  // Atualizar relógio
-  setInterval(updateClock, 1000);
-
-  // Verificar servidor periodicamente
-  setInterval(checkServer, 60000);
-
-  console.log("JARVIS 8.0 inicializado.");
-}
-
-initializeJarvis();
+})();
