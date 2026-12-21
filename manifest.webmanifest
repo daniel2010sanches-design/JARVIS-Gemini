@@ -1,9 +1,14 @@
+
 {
+  "id": "/",
   "name": "JARVIS Assistente Pessoal",
   "short_name": "JARVIS",
+  "description": "JARVIS 10.0 - Assistente pessoal inteligente com Gemini",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#07111f",
   "theme_color": "#07111f",
-  "description": "Assistente pessoal com Gemini"
+  "lang": "pt-BR"
 }
