@@ -9,18 +9,13 @@ const { GoogleGenAI } = require("@google/genai");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const VERSION = "11.0.0";
+const VERSION = "11.1.0";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const API_KEY = process.env.GEMINI_API_KEY;
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
-
 app.disable("x-powered-by");
-
-// ==========================================
-// INICIALIZAÇÃO DO GEMINI
-// ==========================================
 
 let ai = null;
 
@@ -29,7 +24,7 @@ if (API_KEY) {
 }
 
 // ==========================================
-// MEMÓRIA DE SESSÃO DO SERVIDOR
+// MEMÓRIA DE SESSÃO
 // ==========================================
 
 const sessions = new Map();
@@ -51,12 +46,12 @@ function obterSessao(id) {
 // ==========================================
 
 const SYSTEM_INSTRUCTION = `
-Você é JARVIS 11.0, um assistente pessoal
+Você é JARVIS 11.1, um assistente pessoal
 inteligente, educado, organizado e técnico.
 
 Sua comunicação deve ser em português brasileiro.
 
-SUAS CAPACIDADES:
+CAPACIDADES:
 - Responder perguntas.
 - Explicar assuntos técnicos.
 - Ajudar nos estudos.
@@ -69,7 +64,7 @@ SUAS CAPACIDADES:
 REGRAS:
 1. Seja natural e objetivo.
 2. Não invente informações.
-3. Explique assuntos complexos de maneira clara.
+3. Explique assuntos complexos claramente.
 4. Considere o histórico e as memórias fornecidas.
 5. Não afirme ter executado ações que não realizou.
 6. Não solicite senhas ou chaves secretas.
@@ -96,7 +91,7 @@ app.get("/api/status", (req, res) => {
 });
 
 // ==========================================
-// IDENTIFICAÇÃO DE SESSÃO
+// SESSÕES
 // ==========================================
 
 app.post("/api/session", (req, res) => {
@@ -111,7 +106,7 @@ app.post("/api/session", (req, res) => {
 });
 
 // ==========================================
-// LIMPEZA DE HISTÓRICO
+// LIMPEZA
 // ==========================================
 
 app.post("/api/clear", (req, res) => {
@@ -132,7 +127,7 @@ app.post("/api/clear", (req, res) => {
 });
 
 // ==========================================
-// PREPARAÇÃO DO HISTÓRICO
+// HISTÓRICO
 // ==========================================
 
 function prepararHistorico(historico) {
@@ -154,7 +149,7 @@ function prepararHistorico(historico) {
 }
 
 // ==========================================
-// PREPARAÇÃO DA MEMÓRIA
+// MEMÓRIA
 // ==========================================
 
 function prepararMemoria(memoria) {
@@ -184,10 +179,56 @@ function respostaLocal(mensagem) {
     texto.includes("quem é você") ||
     texto.includes("quem e você")
   ) {
-    return "Sou o JARVIS 11.0, seu assistente pessoal inteligente.";
+    return "Sou o JARVIS 11.1, seu assistente pessoal inteligente.";
   }
 
   return null;
+}
+
+// ==========================================
+// IDENTIFICAÇÃO DE ERROS TEMPORÁRIOS
+// ==========================================
+
+function erroTemporario(error) {
+  const status = Number(
+    error.status ||
+    error.statusCode ||
+    error.code
+  );
+
+  const mensagem = String(
+    error.message || error
+  ).toLowerCase();
+
+  const codigosTemporarios = [
+    408,
+    429,
+    500,
+    502,
+    503,
+    504
+  ];
+
+  return (
+    codigosTemporarios.includes(status) ||
+    mensagem.includes("503") ||
+    mensagem.includes("429") ||
+    mensagem.includes("unavailable") ||
+    mensagem.includes("high demand") ||
+    mensagem.includes("rate limit") ||
+    mensagem.includes("too many requests") ||
+    mensagem.includes("temporarily")
+  );
+}
+
+// ==========================================
+// ESPERA ENTRE TENTATIVAS
+// ==========================================
+
+function aguardar(ms) {
+  return new Promise(resolve => {
+    setTimeout(resolve, ms);
+  });
 }
 
 // ==========================================
@@ -200,14 +241,17 @@ async function responderGemini({
   memoria
 }) {
   if (!ai) {
-    throw new Error("Gemini não está configurado no servidor.");
+    throw new Error(
+      "Gemini não está configurado no servidor."
+    );
   }
 
   const contextoMemoria = prepararMemoria(memoria);
 
   const instrucao = SYSTEM_INSTRUCTION +
     (contextoMemoria
-      ? "\n\nMEMÓRIAS IMPORTANTES DO USUÁRIO:\n" + contextoMemoria
+      ? "\n\nMEMÓRIAS IMPORTANTES DO USUÁRIO:\n" +
+        contextoMemoria
       : "");
 
   const contents = prepararHistorico(historico);
@@ -217,7 +261,7 @@ async function responderGemini({
     parts: [{ text: mensagem }]
   });
 
-  const resultado = await ai.models.generateContent({
+  const configuracao = {
     model: MODEL,
     contents,
     config: {
@@ -225,19 +269,63 @@ async function responderGemini({
       temperature: 0.7,
       maxOutputTokens: 2048
     }
-  });
+  };
 
-  const resposta = resultado.text;
+  const esperas = [1000, 2000, 4000];
 
-  if (!resposta || !resposta.trim()) {
-    throw new Error("O Gemini retornou uma resposta vazia.");
+  for (let tentativa = 0; tentativa < 3; tentativa++) {
+    try {
+      console.log(
+        `Gemini: tentativa ${tentativa + 1}/3`
+      );
+
+      const resultado = await ai.models.generateContent(
+        configuracao
+      );
+
+      const resposta = resultado.text;
+
+      if (!resposta || !resposta.trim()) {
+        throw new Error(
+          "O Gemini retornou uma resposta vazia."
+        );
+      }
+
+      console.log("Gemini: resposta recebida.");
+
+      return resposta.trim();
+
+    } catch (error) {
+      console.error(
+        `Falha Gemini na tentativa ${tentativa + 1}:`,
+        error.message || error
+      );
+
+      if (!erroTemporario(error)) {
+        throw error;
+      }
+
+      if (tentativa === 2) {
+        throw error;
+      }
+
+      const espera = esperas[tentativa];
+
+      console.log(
+        `Gemini indisponível. Nova tentativa em ${espera / 1000}s.`
+      );
+
+      await aguardar(espera);
+    }
   }
 
-  return resposta.trim();
+  throw new Error(
+    "Não foi possível estabelecer comunicação com o Gemini."
+  );
 }
 
 // ==========================================
-// API PRINCIPAL DE CHAT
+// API PRINCIPAL
 // ==========================================
 
 app.post("/api/chat", async (req, res) => {
@@ -254,18 +342,21 @@ app.post("/api/chat", async (req, res) => {
       !message.trim()
     ) {
       return res.status(400).json({
+        sucesso: false,
         erro: "Digite uma mensagem válida."
       });
     }
 
     if (message.length > 6000) {
       return res.status(400).json({
+        sucesso: false,
         erro: "Mensagem muito extensa."
       });
     }
 
     if (Array.isArray(memory) && memory.length > 30) {
       return res.status(400).json({
+        sucesso: false,
         erro: "Quantidade de memórias excedida."
       });
     }
@@ -277,6 +368,7 @@ app.post("/api/chat", async (req, res) => {
       sessionId.length <= 100
     ) {
       sessao = obterSessao(sessionId);
+
       sessao.memoria = Array.isArray(memory)
         ? memory.slice(-30)
         : [];
@@ -319,9 +411,19 @@ app.post("/api/chat", async (req, res) => {
   } catch (error) {
     console.error("ERRO GEMINI:", error);
 
-    return res.status(500).json({
+    const temporario = erroTemporario(error);
+
+    return res.status(temporario ? 503 : 500).json({
       sucesso: false,
-      erro: "Não foi possível obter uma resposta do JARVIS.",
+
+      erro: temporario
+        ? "O Gemini está temporariamente ocupado. O JARVIS tentou novamente, mas o serviço continua indisponível. Aguarde um pouco e tente novamente."
+        : "Não foi possível obter uma resposta do JARVIS.",
+
+      codigo: temporario
+        ? "GEMINI_TEMPORARIAMENTE_INDISPONIVEL"
+        : "ERRO_GEMINI",
+
       detalhe: process.env.NODE_ENV === "development"
         ? error.message
         : undefined
@@ -353,7 +455,7 @@ app.use((req, res) => {
 
 app.listen(PORT, "0.0.0.0", () => {
   console.log("================================");
-  console.log("JARVIS 11.0 INICIADO");
+  console.log("JARVIS 11.1 INICIADO");
   console.log("Porta:", PORT);
   console.log("Gemini:", ai ? "Configurado" : "Não configurado");
   console.log("Modelo:", MODEL);
