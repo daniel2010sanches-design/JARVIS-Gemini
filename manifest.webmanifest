@@ -1,13 +1,16 @@
 
 {
   "id": "/",
-  "name": "JARVIS 11.0 - Assistente Pessoal Inteligente",
+  "name": "JARVIS 11.1 - Assistente Pessoal Inteligente",
   "short_name": "JARVIS",
-  "description": "Assistente pessoal inteligente com memória, conversação contextual e sistema de voz.",
+  "description": "Assistente pessoal inteligente com Gemini, memória local, conversação contextual e recursos de voz.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone"
+  ],
   "orientation": "any",
   "background_color": "#030914",
   "theme_color": "#030914",
