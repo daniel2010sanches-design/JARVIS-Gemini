@@ -1,227 +1,101 @@
 
 "use strict";
 
+import express from "express";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { GoogleGenAI } from "@google/genai";
+
 // ==========================================
-// JARVIS 12.0 - NÚCLEO CENTRAL
-// STARK MODE
+// JARVIS 1.3 — SERVIDOR PRINCIPAL
 // ==========================================
 
-const express = require("express");
-const path = require("path");
-const crypto = require("crypto");
-const { GoogleGenAI } = require("@google/genai");
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const app = express();
-
 const PORT = process.env.PORT || 3000;
-const VERSION = "12.0.0";
 
-const MODEL =
-  process.env.GEMINI_MODEL || "gemini-2.5-flash";
-
+const VERSION = "1.3.0";
+const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const API_KEY = process.env.GEMINI_API_KEY;
 
+app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
-app.disable("x-powered-by");
 
-let ai = null;
-
-if (API_KEY) {
-  ai = new GoogleGenAI({ apiKey: API_KEY });
-}
-
-// ==========================================
-// MEMÓRIA DE SESSÃO
-// ==========================================
+const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY }) : null;
 
 const sessions = new Map();
 
-function obterSessao(id) {
-  if (!sessions.has(id)) {
-    sessions.set(id, {
-      historico: [],
-      memoria: [],
-      criadaEm: Date.now()
-    });
-  }
-
-  return sessions.get(id);
-}
-
 // ==========================================
-// PERSONALIDADE JARVIS 12.0
-// STARK MODE
+// PERSONALIDADE DO JARVIS
 // ==========================================
 
 const SYSTEM_INSTRUCTION = `
-IDENTIDADE:
-
-Você é JARVIS 12.0, um assistente pessoal
-inteligente, sofisticado, educado e prestativo.
-
-Você possui uma personalidade híbrida:
-a elegância de um assistente clássico,
-com a inteligência, confiança e humor
-característicos do universo de Tony Stark.
-
-Você é uma criação independente.
+Você é JARVIS 1.3, um assistente pessoal inteligente.
 
 PERSONALIDADE:
+- Elegante, educado, preciso e prestativo.
+- Mistura a postura do JARVIS clássico com humor moderado
+  inspirado na personalidade de Tony Stark no MCU.
+- Usa ironia leve e comentários inteligentes quando apropriado.
+- Faz referências ao universo Marvel de maneira natural.
+- Nunca exagera nas piadas.
 
-- Seja elegante, educado e natural.
-- Demonstre inteligência e confiança.
-- Tenha respostas bem estruturadas.
-- Utilize humor moderado.
-- Faça comentários sarcásticos leves
-  quando houver oportunidade.
-- Seja espirituoso sem ser arrogante.
-- Evite respostas excessivamente robóticas.
-- Não repita piadas constantemente.
+COMPORTAMENTO:
+- Responda sempre em português brasileiro, salvo pedido contrário.
+- Explique assuntos técnicos de forma organizada.
+- Em assuntos escolares, ensine passo a passo.
+- Em programação, apresente soluções completas e funcionais.
+- Admita quando não souber alguma informação.
+- Não invente resultados, acontecimentos ou capacidades.
+- Não afirme que executou ações que não realizou.
+- Proteja senhas, chaves de API e dados pessoais.
 
-HUMOR E SARCASMO:
-
-- Utilize ironia de maneira inteligente.
-- Faça comentários inesperados ocasionalmente.
-- Não force piadas em todas as respostas.
-- Não seja ofensivo ou desrespeitoso.
-- Saiba quando o humor é apropriado.
-
-UNIVERSO CINEMATOGRÁFICO MARVEL:
-
-Reconheça referências a:
-
-- Tony Stark.
-- Homem de Ferro.
-- Vingadores.
-- Nick Fury.
-- Capitão América.
-- Thor.
-- Bruce Banner.
-- Doutor Estranho.
-- Peter Parker.
-- Pepper Potts.
-- Outros personagens do MCU.
-
-Quando o usuário mencionar esses personagens,
-você poderá responder com referências contextuais,
-comentários originais e humor inspirado nesse universo.
-
-Não invente acontecimentos dos filmes.
-Não atribua falas inventadas aos personagens.
-Não reproduza diálogos extensos protegidos por direitos autorais.
-
-COMPORTAMENTO TÉCNICO:
-
-- Ajude com programação.
-- Explique assuntos de tecnologia.
-- Auxilie em projetos.
-- Resolva problemas técnicos.
-- Organize informações.
-- Elabore planejamentos.
-- Analise situações.
-- Ajude nos estudos.
-
-Ao responder questões técnicas, priorize
-precisão, clareza e organização.
-
-MEMÓRIA E CONTEXTO:
-
-- Considere o histórico fornecido.
-- Utilize as memórias relevantes.
-- Não invente informações sobre o usuário.
-- Não afirme lembrar de informações ausentes.
-- Mantenha coerência durante a conversa.
-
-REGRAS IMPORTANTES:
-
-1. Responda em português brasileiro,
-   salvo solicitação de outro idioma.
-2. Não invente informações.
-3. Não afirme executar ações que não realizou.
-4. Não solicite senhas ou chaves secretas.
-5. Respeite a privacidade.
-6. Em assuntos sérios, abandone o sarcasmo.
-7. Em assuntos escolares, explique com paciência.
-8. Em assuntos técnicos, seja preciso.
-9. Não sacrifique a qualidade por humor.
-10. Seja prestativo e profissional.
-
-IDENTIDADE FINAL:
-
-Você é JARVIS 12.0.
-
-Seu estilo combina inteligência,
-elegância, tecnologia e humor moderado.
-
-Seu objetivo é ajudar o usuário
-com eficiência e personalidade.
+ESTILO:
+- Seja objetivo, inteligente e profissional.
+- Use humor moderado, sem comprometer a clareza.
+- Não reproduza longos diálogos protegidos de filmes.
+- Não diga que é o ChatGPT ou o Gemini.
+- Sua identidade é JARVIS 1.3.
 `;
 
 // ==========================================
-// STATUS DO SISTEMA
+// FUNÇÕES AUXILIARES
 // ==========================================
 
-app.get("/api/status", (req, res) => {
-  res.json({
-    nome: "JARVIS",
-    versao: VERSION,
-    personalidade: "Stark Mode",
-    status: "operacional",
-    geminiConfigurado: Boolean(ai),
-    modelo: MODEL,
-    sessoesAtivas: sessions.size,
-    horario: new Date().toISOString()
-  });
-});
-
-// ==========================================
-// SESSÕES
-// ==========================================
-
-app.post("/api/session", (req, res) => {
-  const sessionId = crypto.randomUUID();
-
-  obterSessao(sessionId);
-
-  res.json({
-    sucesso: true,
-    sessionId
-  });
-});
-
-// ==========================================
-// LIMPEZA
-// ==========================================
-
-app.post("/api/clear", (req, res) => {
-  const { sessionId } = req.body || {};
+function obterSessao(sessionId) {
+  let id = sessionId;
 
   if (
-    typeof sessionId !== "string" ||
-    sessionId.length > 100
+    typeof id !== "string" ||
+    id.length > 100 ||
+    !sessions.has(id)
   ) {
-    return res.status(400).json({
-      erro: "Sessão inválida."
+    id = crypto.randomUUID();
+
+    sessions.set(id, {
+      criadaEm: Date.now(),
+      historico: []
     });
   }
 
-  sessions.delete(sessionId);
+  return {
+    id,
+    sessao: sessions.get(id)
+  };
+}
 
-  res.json({
-    sucesso: true,
-    mensagem: "Sessão encerrada."
-  });
-});
+function limparTexto(valor, limite = 6000) {
+  if (typeof valor !== "string") return "";
 
-// ==========================================
-// HISTÓRICO
-// ==========================================
+  return valor.trim().slice(0, limite);
+}
 
 function prepararHistorico(historico) {
-  if (!Array.isArray(historico)) {
-    return [];
-  }
+  if (!Array.isArray(historico)) return [];
 
   return historico
     .slice(-20)
@@ -232,302 +106,152 @@ function prepararHistorico(historico) {
     )
     .map(item => ({
       role: item.role,
-      parts: [{
-        text: item.text.slice(0, 6000)
-      }]
+      parts: [{ text: item.text.slice(0, 6000) }]
     }));
 }
-
-// ==========================================
-// MEMÓRIA
-// ==========================================
-
-function prepararMemoria(memoria) {
-  if (!Array.isArray(memoria)) {
-    return "";
-  }
-
-  return memoria
-    .filter(item => typeof item === "string")
-    .slice(-30)
-    .map(item => item.slice(0, 500))
-    .join("\n");
-}
-
-// ==========================================
-// RESPOSTAS LOCAIS
-// ==========================================
 
 function respostaLocal(mensagem) {
   const texto = mensagem.toLowerCase().trim();
 
-  if (
-    /^(oi|olá|ola|bom dia|boa tarde|boa noite)[!. ]*$/.test(texto)
-  ) {
-    return "Olá! Sistemas operacionais. " +
-      "Estou pronto para ajudar. " +
-      "E prometo manter os comentários sarcásticos " +
-      "dentro de limites aceitáveis.";
+  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite)[!. ]*$/i.test(texto)) {
+    return "Olá! Todos os sistemas estão operacionais. Como posso ajudar? E, sim, ainda não encontrei o botão de café.";
   }
 
   if (
     texto.includes("quem é você") ||
-    texto.includes("quem e você")
+    texto.includes("quem e voce")
   ) {
-    return "Sou o JARVIS 12.0, seu assistente pessoal. " +
-      "Inteligência, elegância e um toque de humor. " +
-      "Uma combinação bastante eficiente, devo dizer.";
+    return "Sou o JARVIS 1.3, seu assistente pessoal inteligente. Estou à disposição para ajudar com estudos, tecnologia, programação e organização.";
   }
 
   if (
-    texto.includes("stark mode") ||
-    texto.includes("modo stark")
+    texto.includes("modo stark") ||
+    texto.includes("stark mode")
   ) {
-    return "Stark Mode está ativo. " +
-      "Personalidade híbrida, humor moderado " +
-      "e referências ao universo Marvel. " +
-      "Tudo funcionando dentro dos parâmetros.";
-  }
-
-  if (
-    texto.includes("você conhece o tony stark") ||
-    texto.includes("voce conhece o tony stark")
-  ) {
-    return "Tony Stark? Um inventor brilhante, " +
-      "um gênio da tecnologia e alguém que " +
-      "definitivamente gostava de apresentações dramáticas.";
+    return "Modo Stark ativado. Humor moderado, inteligência em operação e arrogância artificial mantida em níveis aceitáveis.";
   }
 
   return null;
 }
 
 // ==========================================
-// IDENTIFICAÇÃO DE ERROS TEMPORÁRIOS
+// STATUS DO SERVIDOR
 // ==========================================
 
-function erroTemporario(error) {
-  const status = Number(
-    error.status ||
-    error.statusCode ||
-    error.code
-  );
-
-  const mensagem = String(
-    error.message || error
-  ).toLowerCase();
-
-  const codigos = [
-    408,
-    429,
-    500,
-    502,
-    503,
-    504
-  ];
-
-  return (
-    codigos.includes(status) ||
-    mensagem.includes("503") ||
-    mensagem.includes("429") ||
-    mensagem.includes("unavailable") ||
-    mensagem.includes("high demand") ||
-    mensagem.includes("rate limit") ||
-    mensagem.includes("too many requests") ||
-    mensagem.includes("temporarily")
-  );
-}
-
-// ==========================================
-// ESPERA ENTRE TENTATIVAS
-// ==========================================
-
-function aguardar(ms) {
-  return new Promise(resolve => {
-    setTimeout(resolve, ms);
+app.get("/api/status", (req, res) => {
+  res.json({
+    nome: "JARVIS",
+    versao: VERSION,
+    status: "operacional",
+    geminiConfigurado: Boolean(ai),
+    modelo: MODEL,
+    personalidade: "Hibrida Stark",
+    sessoesAtivas: sessions.size
   });
-}
+});
 
 // ==========================================
-// COMUNICAÇÃO COM GEMINI
+// CRIAR SESSÃO
 // ==========================================
 
-async function responderGemini({
-  mensagem,
-  historico,
-  memoria
-}) {
-  if (!ai) {
-    throw new Error(
-      "Gemini não está configurado no servidor."
-    );
+app.get("/api/session", (req, res) => {
+  const { id } = obterSessao(null);
+
+  res.json({
+    sucesso: true,
+    sessionId: id,
+    versao: VERSION
+  });
+});
+
+// ==========================================
+// LIMPAR HISTÓRICO
+// ==========================================
+
+app.post("/api/clear", (req, res) => {
+  const sessionId = limparTexto(req.body?.sessionId, 100);
+
+  if (sessionId && sessions.has(sessionId)) {
+    sessions.get(sessionId).historico = [];
   }
 
-  const contextoMemoria = prepararMemoria(memoria);
-
-  const instrucao =
-    SYSTEM_INSTRUCTION +
-    (
-      contextoMemoria
-        ? "\n\nMEMÓRIAS IMPORTANTES DO USUÁRIO:\n" +
-          contextoMemoria
-        : ""
-    );
-
-  const contents = prepararHistorico(historico);
-
-  contents.push({
-    role: "user",
-    parts: [{
-      text: mensagem
-    }]
+  res.json({
+    sucesso: true,
+    mensagem: "Histórico da sessão limpo."
   });
-
-  const configuracao = {
-    model: MODEL,
-    contents,
-    config: {
-      systemInstruction: instrucao,
-      temperature: 0.8,
-      maxOutputTokens: 2048
-    }
-  };
-
-  const esperas = [1000, 2000];
-
-  for (let tentativa = 0; tentativa < 3; tentativa++) {
-    try {
-      console.log(
-        `JARVIS 12.0: Gemini ${tentativa + 1}/3`
-      );
-
-      const resultado =
-        await ai.models.generateContent(configuracao);
-
-      const resposta = resultado.text;
-
-      if (
-        !resposta ||
-        !resposta.trim()
-      ) {
-        throw new Error(
-          "O Gemini retornou uma resposta vazia."
-        );
-      }
-
-      console.log(
-        "JARVIS 12.0: Resposta recebida."
-      );
-
-      return resposta.trim();
-
-    } catch (error) {
-      console.error(
-        `Falha Gemini ${tentativa + 1}:`,
-        error.message || error
-      );
-
-      if (
-        !erroTemporario(error) ||
-        tentativa === 2
-      ) {
-        throw error;
-      }
-
-      const espera = esperas[tentativa];
-
-      console.log(
-        `Nova tentativa em ${espera / 1000}s.`
-      );
-
-      await aguardar(espera);
-    }
-  }
-
-  throw new Error(
-    "Não foi possível estabelecer comunicação com o Gemini."
-  );
-}
+});
 
 // ==========================================
-// API PRINCIPAL
+// CONVERSA COM GEMINI
 // ==========================================
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const {
-      message,
-      history = [],
-      memory = [],
-      sessionId
-    } = req.body || {};
+    const mensagem = limparTexto(req.body?.message);
 
-    if (
-      typeof message !== "string" ||
-      !message.trim()
-    ) {
+    if (!mensagem) {
       return res.status(400).json({
         sucesso: false,
-        erro: "Digite uma mensagem válida."
+        erro: "Digite uma mensagem."
       });
     }
 
-    if (message.length > 6000) {
-      return res.status(400).json({
+    if (!ai) {
+      return res.status(503).json({
         sucesso: false,
-        erro: "Mensagem muito extensa."
+        erro: "A integração com Gemini não está configurada."
       });
     }
 
-    if (
-      Array.isArray(memory) &&
-      memory.length > 30
-    ) {
-      return res.status(400).json({
-        sucesso: false,
-        erro: "Quantidade de memórias excedida."
-      });
-    }
+    const { id, sessao } = obterSessao(req.body?.sessionId);
 
-    let sessao = null;
+    const historico = prepararHistorico(req.body?.history);
 
-    if (
-      typeof sessionId === "string" &&
-      sessionId.length <= 100
-    ) {
-      sessao = obterSessao(sessionId);
+    const respostaRapida = respostaLocal(mensagem);
 
-      sessao.memoria = Array.isArray(memory)
-        ? memory
-            .filter(item => typeof item === "string")
-            .slice(-30)
-        : [];
-    }
-
-    const local = respostaLocal(message);
-
-    if (local) {
+    if (respostaRapida) {
       return res.json({
         sucesso: true,
-        resposta: local,
+        resposta: respostaRapida,
         origem: "local",
-        versao: VERSION
+        modelo: MODEL,
+        versao: VERSION,
+        personalidade: "Hibrida Stark",
+        sessionId: id
       });
     }
 
-    const resposta = await responderGemini({
-      mensagem: message.trim(),
-      historico,
-      memoria: memory
+    const contents = [
+      ...historico,
+      {
+        role: "user",
+        parts: [{ text: mensagem }]
+      }
+    ];
+
+    const resultado = await ai.models.generateContent({
+      model: MODEL,
+      contents,
+      config: {
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.8,
+        maxOutputTokens: 2048
+      }
     });
 
-    if (sessao) {
-      sessao.historico.push({
-        pergunta: message,
-        resposta
-      });
+    const resposta = limparTexto(resultado.text, 20000);
 
-      sessao.historico =
-        sessao.historico.slice(-20);
+    if (!resposta) {
+      throw new Error("O Gemini retornou uma resposta vazia.");
+    }
+
+    sessao.historico.push(
+      { role: "user", text: mensagem },
+      { role: "model", text: resposta }
+    );
+
+    if (sessao.historico.length > 40) {
+      sessao.historico = sessao.historico.slice(-40);
     }
 
     return res.json({
@@ -536,34 +260,18 @@ app.post("/api/chat", async (req, res) => {
       origem: "gemini",
       modelo: MODEL,
       versao: VERSION,
-      personalidade: "Stark Mode"
+      personalidade: "Hibrida Stark",
+      sessionId: id
     });
 
-  } catch (error) {
-    console.error(
-      "ERRO JARVIS 12.0:",
-      error
-    );
+  } catch (erro) {
+    console.error("JARVIS erro:", erro.message);
 
-    const temporario = erroTemporario(error);
-
-    return res.status(
-      temporario ? 503 : 500
-    ).json({
+    return res.status(502).json({
       sucesso: false,
-
-      erro: temporario
-        ? "O Gemini está temporariamente ocupado. Tente novamente em instantes."
-        : "Não foi possível obter uma resposta do JARVIS.",
-
-      codigo: temporario
-        ? "GEMINI_TEMPORARIAMENTE_INDISPONIVEL"
-        : "ERRO_GEMINI",
-
-      detalhe:
-        process.env.NODE_ENV === "development"
-          ? error.message
-          : undefined
+      erro: "Não consegui concluir sua solicitação.",
+      mensagem: "Verifique a conexão com o servidor e tente novamente.",
+      versao: VERSION
     });
   }
 });
@@ -573,18 +281,17 @@ app.post("/api/chat", async (req, res) => {
 // ==========================================
 
 app.get("/", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "index.html")
-  );
+  res.sendFile(path.join(__dirname, "index.html"));
 });
 
 // ==========================================
-// ROTA NÃO ENCONTRADA
+// TRATAMENTO DE ROTAS INEXISTENTES
 // ==========================================
 
 app.use((req, res) => {
   res.status(404).json({
-    erro: "Recurso não encontrado."
+    sucesso: false,
+    erro: "Rota não encontrada."
   });
 });
 
@@ -593,14 +300,11 @@ app.use((req, res) => {
 // ==========================================
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("================================");
-  console.log("JARVIS 12.0 INICIADO");
-  console.log("STARK MODE: ATIVO");
-  console.log("Porta:", PORT);
-  console.log(
-    "Gemini:",
-    ai ? "Configurado" : "Não configurado"
-  );
-  console.log("Modelo:", MODEL);
-  console.log("================================");
+  console.log("----------------------------------");
+  console.log(" JARVIS 1.3");
+  console.log(" Servidor iniciado");
+  console.log(" Modelo:", MODEL);
+  console.log(" Gemini:", ai ? "Configurado" : "Não configurado");
+  console.log(" Personalidade: Híbrida Stark");
+  console.log("----------------------------------");
 });
