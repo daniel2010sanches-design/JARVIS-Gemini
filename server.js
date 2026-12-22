@@ -3,226 +3,359 @@
 
 const express = require("express");
 const path = require("path");
+const crypto = require("crypto");
+const { GoogleGenAI } = require("@google/genai");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const VERSAO = "10.0.0";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+
+const VERSION = "11.0.0";
+const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const API_KEY = process.env.GEMINI_API_KEY;
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(__dirname));
 
-let geminiClient = null;
+app.disable("x-powered-by");
 
-async function obterGemini() {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY não configurada.");
-  }
+// ==========================================
+// INICIALIZAÇÃO DO GEMINI
+// ==========================================
 
-  if (!geminiClient) {
-    const { GoogleGenAI } = await import("@google/genai");
+let ai = null;
 
-    geminiClient = new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY
+if (API_KEY) {
+  ai = new GoogleGenAI({ apiKey: API_KEY });
+}
+
+// ==========================================
+// MEMÓRIA DE SESSÃO DO SERVIDOR
+// ==========================================
+
+const sessions = new Map();
+
+function obterSessao(id) {
+  if (!sessions.has(id)) {
+    sessions.set(id, {
+      historico: [],
+      memoria: [],
+      criadaEm: Date.now()
     });
   }
 
-  return geminiClient;
+  return sessions.get(id);
 }
 
-app.get("/", (req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
-});
+// ==========================================
+// PERSONALIDADE DO JARVIS
+// ==========================================
+
+const SYSTEM_INSTRUCTION = `
+Você é JARVIS 11.0, um assistente pessoal
+inteligente, educado, organizado e técnico.
+
+Sua comunicação deve ser em português brasileiro.
+
+SUAS CAPACIDADES:
+- Responder perguntas.
+- Explicar assuntos técnicos.
+- Ajudar nos estudos.
+- Organizar informações.
+- Analisar problemas.
+- Auxiliar em programação.
+- Criar planejamentos.
+- Manter contexto das conversas.
+
+REGRAS:
+1. Seja natural e objetivo.
+2. Não invente informações.
+3. Explique assuntos complexos de maneira clara.
+4. Considere o histórico e as memórias fornecidas.
+5. Não afirme ter executado ações que não realizou.
+6. Não solicite senhas ou chaves secretas.
+7. Respeite a privacidade do usuário.
+8. Informe quando não puder realizar uma tarefa.
+
+Você é o JARVIS, assistente virtual do usuário.
+`;
+
+// ==========================================
+// STATUS DO SISTEMA
+// ==========================================
 
 app.get("/api/status", (req, res) => {
   res.json({
     nome: "JARVIS",
-    versao: VERSAO,
+    versao: VERSION,
     status: "operacional",
-    geminiConfigurado: Boolean(process.env.GEMINI_API_KEY),
-    modelo: GEMINI_MODEL,
+    geminiConfigurado: Boolean(ai),
+    modelo: MODEL,
+    sessoesAtivas: sessions.size,
     horario: new Date().toISOString()
   });
 });
 
+// ==========================================
+// IDENTIFICAÇÃO DE SESSÃO
+// ==========================================
+
+app.post("/api/session", (req, res) => {
+  const sessionId = crypto.randomUUID();
+
+  obterSessao(sessionId);
+
+  res.json({
+    sucesso: true,
+    sessionId
+  });
+});
+
+// ==========================================
+// LIMPEZA DE HISTÓRICO
+// ==========================================
+
+app.post("/api/clear", (req, res) => {
+  const { sessionId } = req.body || {};
+
+  if (typeof sessionId !== "string") {
+    return res.status(400).json({
+      erro: "Sessão inválida."
+    });
+  }
+
+  sessions.delete(sessionId);
+
+  res.json({
+    sucesso: true,
+    mensagem: "Sessão encerrada."
+  });
+});
+
+// ==========================================
+// PREPARAÇÃO DO HISTÓRICO
+// ==========================================
+
+function prepararHistorico(historico) {
+  if (!Array.isArray(historico)) {
+    return [];
+  }
+
+  return historico
+    .slice(-20)
+    .filter(item =>
+      item &&
+      ["user", "model"].includes(item.role) &&
+      typeof item.text === "string"
+    )
+    .map(item => ({
+      role: item.role,
+      parts: [{ text: item.text.slice(0, 6000) }]
+    }));
+}
+
+// ==========================================
+// PREPARAÇÃO DA MEMÓRIA
+// ==========================================
+
+function prepararMemoria(memoria) {
+  if (!Array.isArray(memoria)) {
+    return "";
+  }
+
+  return memoria
+    .filter(item => typeof item === "string")
+    .slice(-30)
+    .map(item => item.slice(0, 500))
+    .join("\n");
+}
+
+// ==========================================
+// RESPOSTAS LOCAIS
+// ==========================================
+
 function respostaLocal(mensagem) {
   const texto = mensagem.toLowerCase().trim();
 
-  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite|e aí|eai)[!. ]*$/.test(texto)) {
+  if (/^(oi|olá|ola|bom dia|boa tarde|boa noite)[!. ]*$/.test(texto)) {
     return "Olá! Sistemas iniciados. Estou pronto para ajudar.";
   }
 
   if (
     texto.includes("quem é você") ||
-    texto.includes("quem e voce")
+    texto.includes("quem e você")
   ) {
-    return "Sou o JARVIS 10.0, seu assistente virtual pessoal, com integração à inteligência artificial Gemini.";
-  }
-
-  if (
-    texto.includes("o que você consegue fazer") ||
-    texto.includes("oq vc consegue fazer") ||
-    texto.includes("suas capacidades")
-  ) {
-    return "Posso responder perguntas, explicar assuntos, ajudar nos estudos, organizar ideias, analisar informações e executar meus comandos disponíveis.";
+    return "Sou o JARVIS 11.0, seu assistente pessoal inteligente.";
   }
 
   return null;
 }
 
-function prepararHistorico(historico, mensagemAtual) {
-  if (!Array.isArray(historico)) return [];
+// ==========================================
+// COMUNICAÇÃO COM GEMINI
+// ==========================================
 
-  const mensagens = historico
-    .filter(item => item && typeof item === "object")
-    .map(item => {
-      const role = item.role === "model" || item.role === "assistant"
-        ? "model"
-        : item.role === "user"
-          ? "user"
-          : null;
-
-      const conteudo = item.text || item.content || "";
-
-      if (!role || typeof conteudo !== "string") return null;
-
-      const texto = conteudo.trim().slice(0, 4000);
-
-      if (!texto) return null;
-
-      return {
-        role,
-        parts: [{ text: texto }]
-      };
-    })
-    .filter(Boolean);
-
-  const ultima = mensagens[mensagens.length - 1];
-
-  if (
-    !ultima ||
-    ultima.role !== "user" ||
-    ultima.parts[0].text !== mensagemAtual
-  ) {
-    mensagens.push({
-      role: "user",
-      parts: [{ text: mensagemAtual }]
-    });
+async function responderGemini({
+  mensagem,
+  historico,
+  memoria
+}) {
+  if (!ai) {
+    throw new Error("Gemini não está configurado no servidor.");
   }
 
-  return mensagens.slice(-16);
-}
+  const contextoMemoria = prepararMemoria(memoria);
 
-async function responderGemini(mensagem, historico) {
-  const ai = await obterGemini();
+  const instrucao = SYSTEM_INSTRUCTION +
+    (contextoMemoria
+      ? "\n\nMEMÓRIAS IMPORTANTES DO USUÁRIO:\n" + contextoMemoria
+      : "");
 
-  const contents = prepararHistorico(historico, mensagem);
+  const contents = prepararHistorico(historico);
+
+  contents.push({
+    role: "user",
+    parts: [{ text: mensagem }]
+  });
 
   const resultado = await ai.models.generateContent({
-    model: GEMINI_MODEL,
+    model: MODEL,
     contents,
     config: {
-      systemInstruction: `
-Você é o JARVIS 10.0, um assistente virtual inteligente.
-Responda sempre em português brasileiro, salvo quando o usuário pedir outro idioma.
-
-Seja educado, claro, objetivo e útil.
-Explique assuntos técnicos de maneira organizada.
-Ajude nos estudos de informática, eletrônica, eletrotécnica,
-automação industrial, física, matemática e tecnologia.
-
-Não invente informações.
-Quando não souber algo, informe com transparência.
-Não afirme que realizou ações no celular, na internet ou em outros
-aplicativos se não tiver realmente executado essas ações.
-
-Seu nome é JARVIS.
-      `,
+      systemInstruction: instrucao,
       temperature: 0.7,
-      maxOutputTokens: 1200
+      maxOutputTokens: 2048
     }
   });
 
-  const texto = resultado.text;
+  const resposta = resultado.text;
 
-  if (!texto || !texto.trim()) {
-    throw new Error("O Gemini não retornou uma resposta.");
+  if (!resposta || !resposta.trim()) {
+    throw new Error("O Gemini retornou uma resposta vazia.");
   }
 
-  return texto.trim();
+  return resposta.trim();
 }
+
+// ==========================================
+// API PRINCIPAL DE CHAT
+// ==========================================
 
 app.post("/api/chat", async (req, res) => {
   try {
-    const mensagem = req.body?.message;
-    const historico = req.body?.history;
+    const {
+      message,
+      history = [],
+      memory = [],
+      sessionId
+    } = req.body || {};
 
-    if (typeof mensagem !== "string" || !mensagem.trim()) {
+    if (
+      typeof message !== "string" ||
+      !message.trim()
+    ) {
       return res.status(400).json({
-        status: "error",
-        error: "Digite uma mensagem."
+        erro: "Digite uma mensagem válida."
       });
     }
 
-    if (mensagem.length > 4000) {
+    if (message.length > 6000) {
       return res.status(400).json({
-        status: "error",
-        error: "A mensagem ultrapassou o limite de 4000 caracteres."
+        erro: "Mensagem muito extensa."
       });
     }
 
-    const texto = mensagem.trim();
-    const local = respostaLocal(texto);
+    if (Array.isArray(memory) && memory.length > 30) {
+      return res.status(400).json({
+        erro: "Quantidade de memórias excedida."
+      });
+    }
+
+    let sessao = null;
+
+    if (
+      typeof sessionId === "string" &&
+      sessionId.length <= 100
+    ) {
+      sessao = obterSessao(sessionId);
+      sessao.memoria = Array.isArray(memory)
+        ? memory.slice(-30)
+        : [];
+    }
+
+    const local = respostaLocal(message);
 
     if (local) {
       return res.json({
-        status: "success",
-        reply: local,
+        sucesso: true,
         resposta: local,
         origem: "local",
-        versao: VERSAO
+        versao: VERSION
       });
     }
 
-    if (!process.env.GEMINI_API_KEY) {
-      return res.status(503).json({
-        status: "error",
-        error: "A integração com Gemini não está configurada no servidor."
-      });
-    }
-
-    const resposta = await responderGemini(texto, historico);
-
-    return res.json({
-      status: "success",
-      reply: resposta,
-      resposta,
-      origem: "gemini",
-      versao: VERSAO
+    const resposta = await responderGemini({
+      mensagem: message.trim(),
+      historico: history,
+      memoria: memory
     });
 
-  } catch (erro) {
-    console.error("Erro no JARVIS:", erro.message);
+    if (sessao) {
+      sessao.historico.push({
+        pergunta: message,
+        resposta
+      });
+
+      sessao.historico = sessao.historico.slice(-20);
+    }
+
+    return res.json({
+      sucesso: true,
+      resposta,
+      origem: "gemini",
+      modelo: MODEL,
+      versao: VERSION
+    });
+
+  } catch (error) {
+    console.error("ERRO GEMINI:", error);
 
     return res.status(500).json({
-      status: "error",
-      error: "Não consegui processar sua mensagem. Verifique a conexão e tente novamente."
+      sucesso: false,
+      erro: "Não foi possível obter uma resposta do JARVIS.",
+      detalhe: process.env.NODE_ENV === "development"
+        ? error.message
+        : undefined
     });
   }
 });
 
+// ==========================================
+// ROTA PRINCIPAL
+// ==========================================
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "index.html"));
+});
+
+// ==========================================
+// ROTA NÃO ENCONTRADA
+// ==========================================
+
 app.use((req, res) => {
   res.status(404).json({
-    status: "error",
-    error: "Recurso não encontrado."
+    erro: "Recurso não encontrado."
   });
 });
 
-app.listen(PORT, () => {
-  console.log("----------------------------------");
-  console.log("JARVIS 10.0 iniciado");
+// ==========================================
+// INICIALIZAÇÃO
+// ==========================================
+
+app.listen(PORT, "0.0.0.0", () => {
+  console.log("================================");
+  console.log("JARVIS 11.0 INICIADO");
   console.log("Porta:", PORT);
-  console.log("Modelo:", GEMINI_MODEL);
-  console.log("Gemini configurado:", Boolean(process.env.GEMINI_API_KEY));
-  console.log("----------------------------------");
+  console.log("Gemini:", ai ? "Configurado" : "Não configurado");
+  console.log("Modelo:", MODEL);
+  console.log("================================");
 });
