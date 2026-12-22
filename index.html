@@ -4,17 +4,23 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#050b16">
+  <meta name="theme-color" content="#030914">
 
-  <title>JARVIS 11.0 | Assistente Inteligente</title>
+  <title>JARVIS 12.0 | Assistente Inteligente</title>
 
-  <meta name="description" content="JARVIS 11.0 - Assistente pessoal inteligente.">
+  <meta name="description" content="JARVIS 12.0 - Assistente pessoal inteligente com memória contextual, conversação avançada e interação por voz.">
+
+  <meta name="application-name" content="JARVIS 12.0">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <script src="/app.js" defer></script>
@@ -24,17 +30,21 @@
 
   <div class="app-container">
 
+    <!-- CABEÇALHO -->
+
     <header class="topbar">
 
       <div class="brand">
+
         <div class="brand-core">
           <span></span>
         </div>
 
         <div class="brand-text">
-          <h1>JARVIS <small>11.0</small></h1>
-          <p>ASSISTENTE PESSOAL INTELIGENTE</p>
+          <h1>JARVIS <small>12.0</small></h1>
+          <p>PERSONAL INTELLIGENCE SYSTEM</p>
         </div>
+
       </div>
 
       <div class="header-status">
@@ -53,7 +63,11 @@
 
     </header>
 
+    <!-- ÁREA PRINCIPAL -->
+
     <main class="main-layout">
+
+      <!-- PAINEL ESQUERDO -->
 
       <aside class="side-panel">
 
@@ -63,15 +77,15 @@
           <span class="feature-icon">◎</span>
           <div>
             <strong>Memória Inteligente</strong>
-            <p>Aprendizado contextual</p>
+            <p>Memória contextual local</p>
           </div>
         </div>
 
         <div class="feature-item">
           <span class="feature-icon">◈</span>
           <div>
-            <strong>Conversação Avançada</strong>
-            <p>Contexto e histórico</p>
+            <strong>Inteligência Artificial</strong>
+            <p>Integração com Gemini</p>
           </div>
         </div>
 
@@ -79,7 +93,7 @@
           <span class="feature-icon">♫</span>
           <div>
             <strong>Sistema de Voz</strong>
-            <p>Interação por áudio</p>
+            <p>Reconhecimento e síntese</p>
           </div>
         </div>
 
@@ -87,7 +101,7 @@
           <span class="feature-icon">⚙</span>
           <div>
             <strong>Personalidade JARVIS</strong>
-            <p>Modo inteligente</p>
+            <p>Assistência inteligente</p>
           </div>
         </div>
 
@@ -95,19 +109,31 @@
           <span class="feature-icon">⌘</span>
           <div>
             <strong>Central de Comandos</strong>
-            <p>Comandos personalizados</p>
+            <p>Automação personalizada</p>
           </div>
         </div>
 
         <div class="feature-item">
           <span class="feature-icon">⬡</span>
           <div>
-            <strong>Segurança e Estabilidade</strong>
-            <p>Proteção da aplicação</p>
+            <strong>Sistema de Proteção</strong>
+            <p>Validação e estabilidade</p>
+          </div>
+        </div>
+
+        <div class="panel-divider"></div>
+
+        <div class="system-identity">
+          <span class="identity-indicator"></span>
+          <div>
+            <strong>JARVIS CORE</strong>
+            <p>VERSÃO 12.0.0</p>
           </div>
         </div>
 
       </aside>
+
+      <!-- PAINEL CENTRAL -->
 
       <section class="central-panel">
 
@@ -123,36 +149,48 @@
 
           <div class="central-brand">
             <h2>JARVIS</h2>
-            <span>11.0</span>
-            <p>SEMPRE AO SEU LADO</p>
+            <span>12.0</span>
+            <p>PERSONAL AI SYSTEM</p>
           </div>
 
         </div>
 
+        <!-- CONVERSAÇÃO -->
+
         <div class="chat-section">
 
           <div class="chat-heading">
+
             <div>
               <span class="live-dot"></span>
-              <strong>CONVERSAÇÃO</strong>
+              <strong>CONVERSAÇÃO INTELIGENTE</strong>
             </div>
 
             <button id="clearHistory" type="button">
               Limpar histórico
             </button>
+
           </div>
 
           <div id="messages" class="messages">
+
             <article class="message jarvis-message">
+              <strong>JARVIS</strong>
               <div class="message-content">
-                Olá! Sou o JARVIS 11.0. Sistemas inicializados. Como posso ajudar?
+                Olá! Sou o JARVIS 12.0. Sistemas inicializados. Estou pronto para ajudar.
               </div>
             </article>
+
           </div>
 
           <form id="chatForm" class="chat-form">
 
-            <button id="mic" type="button" title="Reconhecimento de voz">
+            <button
+              id="mic"
+              type="button"
+              title="Reconhecimento de voz"
+              aria-label="Ativar reconhecimento de voz"
+            >
               🎙
             </button>
 
@@ -161,20 +199,34 @@
               type="text"
               placeholder="Digite sua pergunta ou comando..."
               autocomplete="off"
+              maxlength="5000"
               required
             >
 
-            <button type="submit" id="sendButton">
+            <button
+              type="submit"
+              id="sendButton"
+              aria-label="Enviar mensagem"
+            >
               ➤
             </button>
 
           </form>
 
+          <div class="chat-footer">
+            <span>JARVIS 12.0</span>
+            <span>Conexão com inteligência artificial</span>
+          </div>
+
         </div>
 
       </section>
 
+      <!-- PAINEL DIREITO -->
+
       <aside class="right-panel">
+
+        <!-- STATUS -->
 
         <section class="system-card">
 
@@ -197,33 +249,41 @@
 
           <div class="system-row">
             <span>Voz</span>
-            <strong id="voiceState">Disponível</strong>
+            <strong id="voiceState">Verificando...</strong>
           </div>
 
         </section>
+
+        <!-- CENTRAL DE COMANDOS -->
 
         <section class="command-card">
 
           <h2>CENTRAL DE COMANDOS</h2>
 
           <p class="command-description">
-            Cadastre comandos personalizados para o JARVIS.
+            Configure comandos personalizados para o JARVIS.
           </p>
 
-          <label for="commandTrigger">Comando de ativação</label>
+          <label for="commandTrigger">
+            Comando de ativação
+          </label>
 
           <input
             id="commandTrigger"
             type="text"
             placeholder="Ex.: abrir painel"
+            maxlength="100"
           >
 
-          <label for="commandResponse">Resposta do JARVIS</label>
+          <label for="commandResponse">
+            Resposta do JARVIS
+          </label>
 
           <textarea
             id="commandResponse"
             placeholder="Digite a resposta..."
             rows="3"
+            maxlength="1000"
           ></textarea>
 
           <button id="saveCommand" type="button">
@@ -239,9 +299,15 @@
 
         </section>
 
+        <!-- CONFIGURAÇÕES -->
+
         <section class="settings-card">
 
           <h2>CONFIGURAÇÕES</h2>
+
+          <p class="settings-description">
+            Personalize o comportamento do assistente.
+          </p>
 
           <div id="jarvisSettings"></div>
 
@@ -251,16 +317,26 @@
 
     </main>
 
+    <!-- RODAPÉ -->
+
     <footer class="footer">
 
       <div class="footer-brand">
         <span class="footer-symbol">◉</span>
-        JARVIS 11.0
+        JARVIS 12.0
       </div>
 
-      <p>PENSAR <span>•</span> APRENDER <span>•</span> AJUDAR</p>
+      <p>
+        PENSAR
+        <span>•</span>
+        APRENDER
+        <span>•</span>
+        AJUDAR
+      </p>
 
-      <span class="footer-version">PERSONAL AI SYSTEM</span>
+      <span class="footer-version">
+        PERSONAL INTELLIGENCE SYSTEM
+      </span>
 
     </footer>
 
