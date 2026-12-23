@@ -1493,3 +1493,22 @@ textarea:focus-visible {
     scroll-behavior: auto !important;
   }
 }
+/* Ajustes 12.1 */
+.app-container::before {
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 95%);
+}
+
+@media (max-width: 700px) {
+  .central-panel { order: -1; }
+  .hologram { height: 220px; }
+  .ring-one { width: 195px; height: 195px; }
+  .ring-two { width: 160px; height: 160px; }
+  .ring-three { width: 128px; height: 128px; }
+  .chat-form input,
+  .command-card input,
+  .command-card textarea { font-size: 16px; }
+}
+
+.command-card .command-item button:hover {
+  background: rgba(255, 60, 90, 0.25);
+}
