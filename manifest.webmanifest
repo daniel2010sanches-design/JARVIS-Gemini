@@ -1,21 +1,20 @@
-
 {
   "id": "/",
-  "name": "JARVIS 11.1 - Assistente Pessoal Inteligente",
+  "name": "JARVIS 12.1 - Assistente Pessoal Inteligente",
   "short_name": "JARVIS",
   "description": "Assistente pessoal inteligente com Gemini, memória local, conversação contextual e recursos de voz.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": [
-    "standalone"
-  ],
   "orientation": "any",
   "background_color": "#030914",
   "theme_color": "#030914",
-  "categories": [
-    "productivity",
-    "utilities"
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
