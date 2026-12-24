@@ -26,6 +26,15 @@
     settings: "jarvis_config_v12"
   };
 
+  const VOZES_GEMINI = [
+    ["Charon", "Charon (masculina, padrão)"],
+    ["Orus", "Orus (masculina)"],
+    ["Fenrir", "Fenrir (masculina)"],
+    ["Puck", "Puck (masculina)"],
+    ["Kore", "Kore (feminina)"],
+    ["Aoede", "Aoede (feminina)"]
+  ];
+
   // ---------- Armazenamento ----------
   function load(key, fallback) {
     try {
@@ -64,7 +73,10 @@
   let memories = loadList(KEYS.memory, item => typeof item === "string");
   let commands = loadList(KEYS.commands, item =>
     item && typeof item.trigger === "string" && typeof item.response === "string");
-  const settings = { voice: true, autoSpeak: false, speechRate: 1, ...load(KEYS.settings, {}) };
+  const settings = {
+    voice: true, autoSpeak: false, speechRate: 1, geminiVoice: "Charon",
+    ...load(KEYS.settings, {})
+  };
 
   let sessionId = loadSession();
   let busy = false;
@@ -355,7 +367,10 @@
       const resposta = await fetch(`${API}/voz`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ texto: String(texto).replace(/[*_#`]/g, "") })
+        body: JSON.stringify({
+          texto: String(texto).replace(/[*_#`]/g, ""),
+          voz: settings.geminiVoice
+        })
       });
       if (!resposta.ok) throw new Error(`Erro ${resposta.status}`);
 
@@ -366,11 +381,12 @@
       fonte.buffer = audio;
       fonte.connect(audioCtx.destination);
       fonte.start();
-      setText("voiceState", "Voz do Gemini");
+      setText("voiceState", `Gemini: ${settings.geminiVoice}`);
     } catch (error) {
       console.warn("JARVIS: usando a voz do navegador.", error);
+      if (atual !== pedidoVoz) return;
       setText("voiceState", `Voz reserva (${error.message})`);
-      if (atual === pedidoVoz) falarNavegador(texto);
+      falarNavegador(texto);
     }
   }
 
@@ -578,6 +594,21 @@
       label.append(`${texto} `, checkbox);
       container.appendChild(label);
     });
+
+    // seletor da voz do Gemini
+    const vozLabel = document.createElement("label");
+    const vozSelect = document.createElement("select");
+    vozSelect.style.cssText =
+      "width:100%;margin-top:8px;padding:8px;background:#061426;color:#e8f8ff";
+    VOZES_GEMINI.forEach(([valor, nome]) => vozSelect.add(new Option(nome, valor)));
+    vozSelect.value = settings.geminiVoice;
+    vozSelect.addEventListener("change", () => {
+      settings.geminiVoice = vozSelect.value;
+      save(KEYS.settings, settings);
+      falar("Olá, eu sou o JARVIS. O que achou desta voz?");
+    });
+    vozLabel.append("Voz do Gemini", vozSelect);
+    container.appendChild(vozLabel);
 
     const label = document.createElement("label");
     const rate = document.createElement("input");
