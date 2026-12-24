@@ -18,6 +18,7 @@ const ai = API_KEY ? new GoogleGenAI({ apiKey: API_KEY }) : null;
 const SESSION_TTL = 2 * 60 * 60 * 1000; // 2 horas
 const MAX_SESSOES = 1000;
 const LIMITE_POR_MINUTO = 20;
+const VOZES = ["Charon", "Orus", "Fenrir", "Puck", "Kore", "Aoede"];
 
 app.disable("x-powered-by");
 // Atrás de um proxy (Render, Railway etc.), defina TRUST_PROXY=1
@@ -202,6 +203,7 @@ app.post("/api/chat", limitar, async (req, res) => {
     });
   }
 });
+
 // ---------- Voz do Gemini ----------
 function paraWav(pcm) {
   const h = Buffer.alloc(44);
@@ -224,6 +226,8 @@ app.post("/api/voz", limitar, async (req, res) => {
   const texto = limparTexto(req.body?.texto, 1500);
   if (!ai || !texto) return res.status(400).json({ erro: "Voz indisponível." });
 
+  const voz = VOZES.includes(req.body?.voz) ? req.body.voz : "Charon";
+
   try {
     const resultado = await ai.models.generateContent({
       model: "gemini-3.8-flash-lite-tts",
@@ -238,7 +242,7 @@ app.post("/api/voz", limitar, async (req, res) => {
       }],
       config: {
         responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } }
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } }
       }
     });
 
@@ -253,6 +257,7 @@ app.post("/api/voz", limitar, async (req, res) => {
     res.status(502).json({ erro: "Não consegui gerar a voz." });
   }
 });
+
 app.use((req, res) => {
   res.status(404).json({ sucesso: false, erro: "Rota não encontrada." });
 });
