@@ -202,7 +202,57 @@ app.post("/api/chat", limitar, async (req, res) => {
     });
   }
 });
+// ---------- Voz do Gemini ----------
+function paraWav(pcm) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write("WAVEfmt ", 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(24000, 24);
+  h.writeUInt32LE(48000, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
 
+app.post("/api/voz", limitar, async (req, res) => {
+  const texto = limparTexto(req.body?.texto, 1500);
+  if (!ai || !texto) return res.status(400).json({ erro: "Voz indisponível." });
+
+  try {
+    const resultado = await ai.models.generateContent({
+      model: "gemini-3.8-flash-lite-tts",
+      contents: [{
+        role: "user",
+        parts: [{
+          text: texto,
+          speechMetadata: {
+            style: "calm, refined, articulate AI butler, subtle dry wit, measured pace"
+          }
+        }]
+      }],
+      config: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Charon" } } }
+      }
+    });
+
+    const audio = resultado.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    if (!audio?.data) throw new Error("Áudio vazio.");
+
+    let bytes = Buffer.from(audio.data, "base64");
+    if (bytes.toString("ascii", 0, 4) !== "RIFF") bytes = paraWav(bytes);
+    res.type("audio/wav").send(bytes);
+  } catch (erro) {
+    console.error("JARVIS voz:", erro.status || "", erro.message);
+    res.status(502).json({ erro: "Não consegui gerar a voz." });
+  }
+});
 app.use((req, res) => {
   res.status(404).json({ sucesso: false, erro: "Rota não encontrada." });
 });
