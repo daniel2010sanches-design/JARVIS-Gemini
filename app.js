@@ -295,9 +295,9 @@
       select.addEventListener("change", () => {
         settings.voiceName = select.value;
         save(KEYS.settings, settings);
-        falar("Olá, eu sou o JARVIS. Esta é a minha nova voz.");
+        falarNavegador("Olá, eu sou o JARVIS. Esta é a voz reserva.");
       });
-      label.append("Voz do JARVIS", select);
+      label.append("Voz reserva (navegador)", select);
       container.appendChild(label);
     }
 
@@ -309,7 +309,8 @@
     if (select.selectedIndex < 0) select.selectedIndex = 0;
   }
 
-  function falar(texto) {
+  // voz do navegador: usada só se a do Gemini falhar
+  function falarNavegador(texto) {
     if (!settings.voice || !temFala || !texto) return;
     speechSynthesis.cancel();
 
@@ -320,10 +321,55 @@
     const escolhida = voices.find(v => v.name === settings.voiceName);
     const voice = escolhida || vozMasculina() || vozesEmPortugues()[0];
     if (voice) utterance.voice = voice;
-    // sem voz masculina instalada, engrossa a voz disponível
     utterance.pitch = escolhida || vozMasculina() ? 1 : 0.6;
 
     speechSynthesis.speak(utterance);
+  }
+
+  let audioCtx = null;
+  let fonte = null;
+  let pedidoVoz = 0;
+
+  function liberarAudio() {
+    audioCtx ||= new AudioContext();
+    audioCtx.resume();
+  }
+  document.addEventListener("pointerdown", liberarAudio);
+  document.addEventListener("keydown", liberarAudio);
+
+  function pararVoz() {
+    pedidoVoz++;
+    fonte?.stop();
+    fonte = null;
+    if (temFala) speechSynthesis.cancel();
+  }
+
+  // voz principal: Gemini
+  async function falar(texto) {
+    if (!settings.voice || !texto) return;
+    pararVoz();
+    const atual = pedidoVoz;
+
+    try {
+      liberarAudio();
+      const resposta = await fetch(`${API}/voz`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto: String(texto).replace(/[*_#`]/g, "") })
+      });
+      if (!resposta.ok) throw new Error(`Erro ${resposta.status}`);
+
+      const audio = await audioCtx.decodeAudioData(await resposta.arrayBuffer());
+      if (atual !== pedidoVoz) return;
+
+      fonte = audioCtx.createBufferSource();
+      fonte.buffer = audio;
+      fonte.connect(audioCtx.destination);
+      fonte.start();
+    } catch (error) {
+      console.warn("JARVIS: usando a voz do navegador.", error);
+      if (atual === pedidoVoz) falarNavegador(texto);
+    }
   }
 
   function configurarReconhecimento() {
@@ -364,7 +410,7 @@
 
     mic.addEventListener("click", () => {
       if (busy) return;
-      if (temFala) speechSynthesis.cancel(); // evita o JARVIS ouvir a si mesmo
+      pararVoz(); // evita o JARVIS ouvir a si mesmo
       try {
         recognition.start();
       } catch {
@@ -438,6 +484,7 @@
     const message = input.value.trim();
     if (busy || !message) return;
 
+    pararVoz();
     input.value = "";
     adicionarMensagem("user", message);
 
@@ -493,6 +540,7 @@
   $("clearHistory")?.addEventListener("click", async () => {
     if (busy || !confirm("Deseja apagar o histórico de conversas?")) return;
 
+    pararVoz();
     history = [];
     save(KEYS.history, history);
     restaurarHistorico();
@@ -523,7 +571,7 @@
       checkbox.addEventListener("change", () => {
         settings[propriedade] = checkbox.checked;
         save(KEYS.settings, settings);
-        if (propriedade === "voice" && !checkbox.checked && temFala) speechSynthesis.cancel();
+        if (propriedade === "voice" && !checkbox.checked) pararVoz();
       });
       label.append(`${texto} `, checkbox);
       container.appendChild(label);
@@ -540,7 +588,7 @@
       value.textContent = `${rate.value}x`;
       save(KEYS.settings, settings);
     });
-    label.append("Velocidade da voz ", rate, value);
+    label.append("Velocidade da voz reserva ", rate, value);
     container.appendChild(label);
   }
 
