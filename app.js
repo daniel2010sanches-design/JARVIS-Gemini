@@ -270,7 +270,43 @@
   const temFala = "speechSynthesis" in window;
 
   function carregarVozes() {
-    if (temFala) voices = speechSynthesis.getVoices();
+    if (!temFala) return;
+    voices = speechSynthesis.getVoices();
+    setTimeout(preencherVozes, 0); // espera as configurações serem criadas
+  }
+
+  const vozesEmPortugues = () =>
+    voices.filter(v => v.lang.toLowerCase().startsWith("pt"));
+
+  const vozMasculina = () =>
+    vozesEmPortugues().find(v => /antonio|daniel|ricardo|felipe/i.test(v.name));
+
+  function preencherVozes() {
+    const container = $("jarvisSettings");
+    if (!container) return;
+
+    let select = $("voiceSelect");
+    if (!select) {
+      const label = document.createElement("label");
+      select = document.createElement("select");
+      select.id = "voiceSelect";
+      select.style.cssText =
+        "width:100%;margin-top:8px;padding:8px;background:#061426;color:#e8f8ff";
+      select.addEventListener("change", () => {
+        settings.voiceName = select.value;
+        save(KEYS.settings, settings);
+        falar("Olá, eu sou o JARVIS. Esta é a minha nova voz.");
+      });
+      label.append("Voz do JARVIS", select);
+      container.appendChild(label);
+    }
+
+    select.replaceChildren(
+      new Option("Automática (mais grave)", ""),
+      ...vozesEmPortugues().map(v => new Option(v.name, v.name))
+    );
+    select.value = settings.voiceName || "";
+    if (select.selectedIndex < 0) select.selectedIndex = 0;
   }
 
   function falar(texto) {
@@ -281,10 +317,11 @@
     utterance.lang = "pt-BR";
     utterance.rate = Math.min(2, Math.max(0.5, Number(settings.speechRate) || 1));
 
-    const idioma = item => item.lang.toLowerCase().replace("_", "-");
-    const voice = voices.find(v => idioma(v) === "pt-br") ||
-      voices.find(v => idioma(v).startsWith("pt"));
+    const escolhida = voices.find(v => v.name === settings.voiceName);
+    const voice = escolhida || vozMasculina() || vozesEmPortugues()[0];
     if (voice) utterance.voice = voice;
+    // sem voz masculina instalada, engrossa a voz disponível
+    utterance.pitch = escolhida || vozMasculina() ? 1 : 0.6;
 
     speechSynthesis.speak(utterance);
   }
