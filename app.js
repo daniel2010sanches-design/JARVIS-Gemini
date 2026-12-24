@@ -366,8 +366,10 @@
       fonte.buffer = audio;
       fonte.connect(audioCtx.destination);
       fonte.start();
+      setText("voiceState", "Voz do Gemini");
     } catch (error) {
       console.warn("JARVIS: usando a voz do navegador.", error);
+      setText("voiceState", `Voz reserva (${error.message})`);
       if (atual === pedidoVoz) falarNavegador(texto);
     }
   }
