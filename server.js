@@ -1,3 +1,4 @@
+```js
 "use strict";
 
 import express from "express";
@@ -226,34 +227,47 @@ app.post("/api/voz", limitar, async (req, res) => {
   const texto = limparTexto(req.body?.texto, 1500);
   if (!ai || !texto) return res.status(400).json({ erro: "Voz indisponível." });
 
-  const voz = VOZES.includes(req.body?.voz) ? req.body.voz : "Charon";
+  const vozes = ["Charon", "Orus", "Fenrir", "Puck", "Kore", "Aoede"];
+  const voz = vozes.includes(req.body?.voz) ? req.body.voz : "Charon";
 
   try {
-    const resultado = await ai.models.generateContent({
-      model: "gemini-3.8-flash-lite-tts",
-      contents: [{
-        role: "user",
-        parts: [{
-          text: texto,
-          speechMetadata: {
-            style: "calm, refined, articulate AI butler, subtle dry wit, measured pace"
+    const resposta = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
+        signal: AbortSignal.timeout(60000),
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [{
+              text: texto,
+              speechMetadata: {
+                style: "calm, refined, articulate AI butler, subtle dry wit, measured pace"
+              }
+            }]
+          }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } }
           }
-        }]
-      }],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } }
+        })
       }
-    });
+    );
 
-    const audio = resultado.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+    const dados = await resposta.json();
+    if (!resposta.ok) {
+      throw new Error(`${resposta.status} ${dados.error?.message}`);
+    }
+
+    const audio = dados.candidates?.[0]?.content?.parts?.[0]?.inlineData;
     if (!audio?.data) throw new Error("Áudio vazio.");
 
     let bytes = Buffer.from(audio.data, "base64");
     if (bytes.toString("ascii", 0, 4) !== "RIFF") bytes = paraWav(bytes);
     res.type("audio/wav").send(bytes);
   } catch (erro) {
-    console.error("JARVIS voz:", erro.status || "", erro.message);
+    console.error("JARVIS voz:", erro.message);
     res.status(502).json({ erro: "Não consegui gerar a voz." });
   }
 });
@@ -270,3 +284,5 @@ app.use((erro, req, res, next) => {
 app.listen(PORT, "0.0.0.0", () => {
   console.log(`JARVIS ${VERSION} | porta ${PORT} | modelo ${MODEL} | Gemini ${ai ? "configurado" : "não configurado"}`);
 });
+
+```
